@@ -25,10 +25,16 @@ interface AuthState {
   logout: () => void;
 }
 
-const setCookie = (name: string, value: string, days = 7) => {
+// The cookie only lets the proxy skip /login; the session itself lives in
+// localStorage. One year, renewed on every app start (see below), and Lax so
+// opening the app from a link or the installed PWA icon still sends it.
+const COOKIE_DAYS = 365;
+
+const setCookie = (name: string, value: string, days = COOKIE_DAYS) => {
   if (typeof document === 'undefined') return;
   const expires = new Date(Date.now() + days * 864e5).toUTCString();
-  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Strict; Secure`;
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; max-age=${days * 86400}; path=/; SameSite=Lax${secure}`;
 };
 
 const deleteCookie = (name: string) => {
@@ -60,6 +66,13 @@ export const useAuthStore = create<AuthState>((set) => {
 
   const initialToken = getInitialToken();
   const initialUser = getInitialUser();
+
+  // Re-sync the cookie from localStorage on every start: renews its expiry and
+  // restores it if the browser (or a fresh PWA install) dropped it.
+  if (initialToken) {
+    setCookie('absensi_token', initialToken);
+    setCookie('token_absensi', initialToken);
+  }
 
   return {
     token: initialToken,

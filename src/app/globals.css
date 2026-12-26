@@ -220,6 +220,36 @@
   }
 }
 
+/* Animated BULOG mark: the face presses onto its edge (depth 6 in the 64 grid),
+   then the grains appear. Short ease-out steps, no bounce. */
+.ky-logo--animated .ky-logo__face {
+  animation: ky-logo-press 240ms ease-out 80ms both;
+}
+.ky-logo--animated .ky-logo__grain {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ky-logo-grain 120ms ease-out both;
+}
+@keyframes ky-logo-press {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+@keyframes ky-logo-grain {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* QR scanner laser line */
 @keyframes scan-line {
   0% {
@@ -236,5 +266,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ky-chip {
     transition: none;
+  }
+  .ky-logo--animated .ky-logo__face,
+  .ky-logo--animated .ky-logo__grain {
+    animation: none;
   }
 }
