@@ -33,9 +33,32 @@ export class UpstreamHttpError extends Error {
   }
 }
 
+/**
+ * Network options from the environment, so connectivity problems on a server
+ * can be fixed in its config without a code change (see /api/debug/network):
+ * - IMPERS_DNS_SERVERS      comma list, e.g. "1.1.1.1,8.8.8.8" (curl's own resolver)
+ * - IMPERS_HTTP_VERSION     "1.1" | "2" | "3"
+ * - IMPERS_PROXY            e.g. "http://user:pass@host:3128" or "socks5://host:1080"
+ * - IMPERS_CONNECT_TIMEOUT  seconds to wait for the TCP/TLS connection (default 10)
+ */
+export function getNetworkOptions() {
+  const dnsServers = (process.env.IMPERS_DNS_SERVERS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const httpVersion = process.env.IMPERS_HTTP_VERSION as '1.1' | '2' | '3' | undefined;
+  const connectTimeout = Number(process.env.IMPERS_CONNECT_TIMEOUT) || 10;
+  return {
+    ...(dnsServers.length > 0 ? { dnsServers } : {}),
+    ...(httpVersion ? { httpVersion } : {}),
+    ...(process.env.IMPERS_PROXY ? { proxy: process.env.IMPERS_PROXY } : {}),
+    connectTimeout,
+  };
+}
+
 /** Create an isolated session (own cookie jar) with the impersonation profile. */
 export function createSession(timeoutSeconds = 30): Session {
-  return new Session({ impersonate: IMPERSONATE, timeout: timeoutSeconds });
+  return new Session({ impersonate: IMPERSONATE, timeout: timeoutSeconds, ...getNetworkOptions() });
 }
 
 function parseBody(res: Response): unknown {
