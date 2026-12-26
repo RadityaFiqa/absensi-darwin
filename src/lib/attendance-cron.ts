@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import cron, { type ScheduledTask } from 'node-cron';
 import { planDailyJobsForAllActiveUsers, executeDueAttendanceJobs } from './attendance-worker';
 
 export async function runAutoAttendanceCron() {
@@ -23,7 +23,7 @@ export async function runAutoAttendanceCron() {
 }
 
 declare global {
-  var attendanceCronTask: cron.ScheduledTask | undefined;
+  var attendanceCronTask: ScheduledTask | undefined;
 }
 
 export function startAttendanceCron() {
