@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { MapPin, Navigation, Edit, Trash2, X, Check, Map, Plus } from "lucide-react";
+import { Navigation, Edit, Trash2, Check, Plus } from "lucide-react";
 import Card from "@/components/UI/Card";
 import Button from "@/components/UI/Button";
-import Input from "@/components/UI/Input";
+import Input, { Textarea } from "@/components/UI/Input";
+import { Alert, Badge, Checkbox, Modal, Switch } from "@/components/UI/Kenyal";
 import Toast from "@/components/Toast";
 import axiosInstance from "@/lib/axios";
 import LoadingSpinner from "@/components/UI/LoadingSpinner";
@@ -159,96 +160,69 @@ export const AdminLocations: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full animate-in fade-in duration-200">
-      {toast && (
-        <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
-      )}
+    <div className="flex flex-col gap-6 w-full">
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      {/* Header Panel */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-lg font-black text-zinc-900 dark:text-zinc-50">Manajemen Lokasi</h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Kelola kantor / gudang titik presensi karyawan</p>
-        </div>
-        <Button 
-          onClick={openAddModal}
-          leftIcon={<Plus className="w-4 h-4" />}
-          className="text-xs py-2.5 px-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
-        >
-          Lokasi Baru
-        </Button>
-      </div>
+      <Button onClick={openAddModal} block leftIcon={<Plus strokeWidth={2.5} />}>
+        Tambah lokasi
+      </Button>
 
       {/* Locations List */}
       {loading ? (
-        <div className="flex justify-center p-8">
-          <LoadingSpinner size="md" />
-        </div>
+        <LoadingSpinner size="md" className="p-8" />
       ) : error ? (
-        <div className="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-250 rounded-2xl text-amber-700 text-xs font-bold">
-          {error}
-        </div>
+        <Alert tone="warning" title="Lokasi gagal dimuat">
+          <span className="text-sm">{error}</span>
+        </Alert>
       ) : locations.length === 0 ? (
-        <div className="text-center py-12 text-xs text-zinc-400 dark:text-zinc-655 font-bold border border-dashed border-zinc-200 dark:border-zinc-900 rounded-2xl">
-          Belum ada lokasi kantor/gudang terdaftar di sistem
-        </div>
+        <div className="ky-panel text-center py-10 text-ink-muted">Belum ada kantor atau gudang terdaftar.</div>
       ) : (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-2">
           {locations.map((loc) => (
-            <Card key={loc.id} className="p-4 border-zinc-100 dark:border-zinc-900 shadow-sm flex justify-between items-start hover:border-zinc-200 dark:hover:border-zinc-850 transition-colors">
-              <div className="flex flex-col gap-1 max-w-[70%]">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-black text-zinc-900 dark:text-zinc-150 leading-tight">
-                    {loc.name}
-                  </h3>
-                  <span className={`text-[8px] font-black tracking-wider px-2 py-0.5 rounded-full ${
-                    loc.is_active ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/25 dark:text-emerald-400' : 'bg-zinc-50 text-zinc-400 dark:bg-zinc-900 dark:text-zinc-650'
-                  }`}>
-                    {loc.is_active ? 'Aktif' : 'Nonaktif'}
-                  </span>
+            <Card key={loc.id} className="p-4 flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-heading text-lg font-medium text-ink break-words">{loc.name}</h3>
+                  <div className="flex items-center gap-1.5 text-sm font-mono text-ink-muted">
+                    <Navigation className="w-4 h-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                    {loc.latitude}, {loc.longitude}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-[9px] font-mono text-zinc-400 dark:text-zinc-500 pt-0.5">
-                  <Navigation className="w-3 h-3 text-zinc-400" />
-                  GPS: {loc.latitude}, {loc.longitude}
-                </div>
-                {loc.address && (
-                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-relaxed font-bold whitespace-pre-line mt-1">
-                    {loc.address}
-                  </p>
-                )}
+                <Badge tone={loc.is_active ? 'mint' : 'soft'} className="shrink-0">
+                  {loc.is_active ? 'Aktif' : 'Nonaktif'}
+                </Badge>
               </div>
 
-              <div className="flex flex-col gap-2.5 items-end shrink-0">
-                {/* Status Toggle Button */}
-                <button
-                  onClick={() => handleStatusToggle(loc)}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[9px] font-extrabold cursor-pointer border shadow-xs transition-colors ${
-                    loc.is_active 
-                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30' 
-                      : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-400 border-zinc-100 dark:bg-zinc-900/30 dark:text-zinc-650 dark:border-zinc-850'
-                  }`}
-                  title={loc.is_active ? 'Klik untuk Nonaktifkan' : 'Klik untuk Aktifkan'}
-                >
-                  {loc.is_active ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
-                  {loc.is_active ? 'Aktif' : 'Nonaktif'}
-                </button>
+              {loc.address && <p className="text-sm text-ink-muted whitespace-pre-line">{loc.address}</p>}
 
-                {/* Edit & Delete Actions */}
-                <div className="flex gap-1.5">
-                  <button
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Switch
+                  checked={loc.is_active}
+                  onChange={() => handleStatusToggle(loc)}
+                  label="Aktif"
+                  className="text-sm"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="ky-btn--icon"
                     onClick={() => openEditModal(loc)}
-                    className="p-2 rounded-xl bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer border border-zinc-100 dark:border-zinc-850 transition-colors"
-                    title="Ubah Detail Lokasi"
+                    aria-label={`Ubah lokasi ${loc.name}`}
+                    title="Ubah detail lokasi"
                   >
-                    <Edit className="w-3.5 h-3.5" />
-                  </button>
-                  <button
+                    <Edit strokeWidth={2.5} />
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    className="ky-btn--icon"
                     onClick={() => handleDelete(loc)}
-                    className="p-2 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/40 text-red-500 hover:text-red-600 cursor-pointer border border-red-100/50 dark:border-red-900/30 transition-colors"
-                    title="Hapus Lokasi"
+                    aria-label={`Hapus lokasi ${loc.name}`}
+                    title="Hapus lokasi"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <Trash2 strokeWidth={2.5} />
+                  </Button>
                 </div>
               </div>
             </Card>
@@ -257,99 +231,65 @@ export const AdminLocations: React.FC = () => {
       )}
 
       {/* Add/Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <Card className="w-full max-w-sm flex flex-col gap-4 bg-white dark:bg-zinc-950 border-zinc-100 dark:border-zinc-900 shadow-2xl relative animate-in zoom-in duration-200">
-            {/* Modal Header */}
-            <div className="flex justify-between items-center pb-2 border-b border-zinc-100 dark:border-zinc-900">
-              <h3 className="text-sm font-black text-zinc-950 dark:text-zinc-50">
-                {editingLocation ? 'Perbarui Lokasi' : 'Daftarkan Lokasi Baru'}
-              </h3>
-              <button 
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <Modal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={editingLocation ? 'Perbarui lokasi' : 'Daftarkan lokasi baru'}
+        titleId="location-modal-title"
+      >
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-4">
+          <Input
+            label="Nama kantor atau gudang"
+            placeholder="Contoh: Gudang BULOG Andang"
+            value={formName}
+            onChange={(e) => setFormName(e.target.value)}
+            required
+          />
 
-            {/* Modal Form */}
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-y-auto max-h-[70vh] pr-1">
-              <Input
-                label="NAMA KANTOR / GUDANG"
-                placeholder="Contoh: Gudang BULOG Andang"
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                required
-              />
+          <Textarea
+            label="Alamat detail"
+            placeholder="Alamat lengkap lokasi"
+            rows={3}
+            value={formAddress}
+            onChange={(e) => setFormAddress(e.target.value)}
+            required
+          />
 
-              <div className="w-full flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-zinc-500 dark:text-zinc-400 tracking-wide">
-                  ALAMAT DETAIL LOKASI
-                </label>
-                <textarea
-                  placeholder="Masukkan alamat lengkap lokasi..."
-                  rows={3}
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  className="w-full rounded-2xl border text-sm transition-all duration-200 focus:outline-none focus:ring-2 bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-zinc-50 placeholder-zinc-400 dark:placeholder-zinc-650 focus:border-blue-500 focus:ring-blue-500/20 py-3 px-4 resize-none font-bold"
-                  required
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Latitude"
+              placeholder="-2.681077"
+              inputMode="decimal"
+              value={formLatitude}
+              onChange={(e) => setFormLatitude(e.target.value)}
+              required
+            />
+            <Input
+              label="Longitude"
+              placeholder="115.326151"
+              inputMode="decimal"
+              value={formLongitude}
+              onChange={(e) => setFormLongitude(e.target.value)}
+              required
+            />
+          </div>
 
-              <div className="grid grid-cols-2 gap-3.5">
-                <Input
-                  label="GARIS LINTANG (LATITUDE)"
-                  placeholder="Contoh: -2.681077"
-                  value={formLatitude}
-                  onChange={(e) => setFormLatitude(e.target.value)}
-                  required
-                />
-                <Input
-                  label="GARIS BUJUR (LONGITUDE)"
-                  placeholder="Contoh: 115.326151"
-                  value={formLongitude}
-                  onChange={(e) => setFormLongitude(e.target.value)}
-                  required
-                />
-              </div>
+          <Checkbox
+            checked={formIsActive}
+            onChange={(e) => setFormIsActive(e.target.checked)}
+            label="Lokasi aktif (tampil di pilihan karyawan)"
+          />
 
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="formIsActiveLoc"
-                  checked={formIsActive}
-                  onChange={(e) => setFormIsActive(e.target.checked)}
-                  className="w-4 h-4 border border-zinc-200 rounded text-blue-600 focus:ring-blue-500/20"
-                />
-                <label htmlFor="formIsActiveLoc" className="text-xs font-bold text-zinc-700 dark:text-zinc-350 cursor-pointer">
-                  Lokasi ini Aktif (Tampil di Opsi Karyawan)
-                </label>
-              </div>
-
-              {/* Modal Buttons */}
-              <div className="flex gap-2.5 pt-4 border-t border-zinc-100 dark:border-zinc-900">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="flex-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 py-3.5 text-xs font-bold"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Batal
-                </Button>
-                <Button
-                  type="submit"
-                  className="flex-1 py-3.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
-                  isLoading={submitting}
-                  leftIcon={<Check className="w-4 h-4" />}
-                >
-                  Simpan
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
+          <div className="ky-modal__actions pt-2">
+            <Button variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" isLoading={submitting} leftIcon={<Check strokeWidth={2.5} />}>
+              Simpan lokasi
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

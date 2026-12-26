@@ -1,12 +1,43 @@
 import React from 'react';
 
+type ButtonVariant = 'primary' | 'secondary' | 'sun' | 'danger' | 'ghost' | 'outline';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline';
-  size?: 'sm' | 'md' | 'lg';
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   isLoading?: boolean;
+  block?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
 }
+
+// Kenyal has primary, secondary, sun and danger. ghost/outline are kept as
+// aliases of secondary so older call sites still get a valid Kenyal button.
+const VARIANT_CLASS: Record<ButtonVariant, string> = {
+  primary: '',
+  secondary: 'ky-btn--secondary',
+  outline: 'ky-btn--secondary',
+  ghost: 'ky-btn--secondary',
+  sun: 'ky-btn--sun',
+  danger: 'ky-btn--danger',
+};
+
+const SIZE_CLASS: Record<ButtonSize, string> = {
+  sm: 'ky-btn--sm',
+  md: '',
+  lg: 'ky-btn--lg',
+};
+
+export const Spinner: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24" aria-hidden="true">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+  </svg>
+);
+
+export const buttonClass = (variant: ButtonVariant = 'primary', size: ButtonSize = 'md', block = false) =>
+  ['ky-btn', VARIANT_CLASS[variant], SIZE_CLASS[size], block ? 'ky-btn--block' : ''].filter(Boolean).join(' ');
 
 export const Button: React.FC<ButtonProps> = ({
   children,
@@ -14,43 +45,24 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary',
   size = 'md',
   isLoading = false,
+  block = false,
   leftIcon,
   rightIcon,
   disabled,
+  type = 'button',
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center justify-center font-semibold rounded-2xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-zinc-950 disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] cursor-pointer';
-
-  const variants = {
-    primary: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-blue-500/10 focus:ring-blue-500',
-    secondary: 'bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 focus:ring-zinc-500',
-    danger: 'bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-500/10 focus:ring-red-500',
-    ghost: 'bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 focus:ring-zinc-400',
-    outline: 'border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300 focus:ring-zinc-500',
-  };
-
-  const sizes = {
-    sm: 'px-4 py-2 text-xs',
-    md: 'px-5 py-3 text-sm',
-    lg: 'px-6 py-4 text-base',
-  };
-
   return (
     <button
-      className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
+      type={type}
+      className={`${buttonClass(variant, size, block)} ${className}`}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       {...props}
     >
-      {isLoading ? (
-        <svg className="animate-spin -ml-1 mr-2.5 h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-        </svg>
-      ) : leftIcon ? (
-        <span className="mr-2">{leftIcon}</span>
-      ) : null}
+      {isLoading ? <Spinner /> : leftIcon}
       {children}
-      {!isLoading && rightIcon && <span className="ml-2">{rightIcon}</span>}
+      {!isLoading && rightIcon}
     </button>
   );
 };

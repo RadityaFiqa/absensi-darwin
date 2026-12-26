@@ -1,22 +1,226 @@
 @import "tailwindcss";
+/* Kenyal design system. Tokens are plain custom properties; the ky-* component
+   classes sit in the components layer so Tailwind utilities can still adjust them. */
+@import "../styles/kenyal-tokens.css";
+@import "../styles/kenyal-components.css" layer(components);
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Kenyal tokens exposed as Tailwind utilities: bg-surface, text-ink, border-outline, ... */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--surface-sunken);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-outline: var(--outline);
+  --color-outline-soft: var(--outline-soft);
+  --color-primary: var(--primary);
+  --color-primary-edge: var(--primary-edge);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-sun: var(--sun);
+  --color-sun-edge: var(--sun-edge);
+  --color-pink: var(--pink);
+  --color-pink-edge: var(--pink-edge);
+  --color-mint: var(--mint);
+  --color-mint-edge: var(--mint-edge);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-edge: var(--danger-edge);
+  --color-on-danger: var(--on-danger);
+  --color-focus: var(--focus);
+
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-display);
 }
 
-body {
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+/* Kenyal radii replace Tailwind's defaults (same names as the tokens). */
+@theme {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 32px;
 }
 
-/* Custom QR Scan laser animation */
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: var(--text-body);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+  select option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+}
+
+/* Small additions built only from Kenyal tokens, for UI the system has no class for. */
+@layer components {
+  .ky-btn--sm.ky-btn--icon {
+    width: 44px;
+  }
+
+  /* Neutral badges for status words the base variants do not cover. */
+  .ky-badge--danger {
+    border-color: var(--danger-edge);
+    background: var(--danger);
+    color: var(--on-danger);
+  }
+  .ky-badge--soft {
+    border-color: var(--outline-soft);
+    background: var(--surface-sunken);
+    color: var(--ink-muted);
+  }
+
+  /* Grouping inside a card: a sunken band, never a card in a card. */
+  .ky-panel {
+    padding: var(--space-4);
+    border: var(--stroke-thin) solid var(--outline-soft);
+    border-radius: var(--radius-md);
+    background: var(--surface-sunken);
+  }
+
+  /* Toggle chip (weekday picker): flat when off, raised primary when pressed. */
+  .ky-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin: 0 0 var(--depth-1);
+    border: var(--stroke-thin) solid var(--outline-soft);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink-muted);
+    font: var(--text-label);
+    cursor: pointer;
+    box-shadow: 0 var(--depth-1) 0 0 var(--outline-soft);
+    transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
+  }
+  .ky-chip:active {
+    transform: translateY(var(--depth-1));
+    box-shadow: none;
+  }
+  .ky-chip[aria-pressed="true"] {
+    border-color: var(--primary-edge);
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: 0 var(--depth-1) 0 0 var(--primary-edge);
+  }
+  .ky-chip:focus-visible {
+    outline: var(--stroke-focus) solid var(--focus);
+    outline-offset: 5px;
+  }
+
+  /* Icon tile: a rounded square with its -edge layer underneath. */
+  .ky-tile {
+    --e: var(--outline);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: 0 0 var(--depth-1);
+    border: var(--stroke-thin) solid var(--e);
+    border-radius: var(--radius-md);
+    background: var(--surface-sunken);
+    color: var(--ink);
+    box-shadow: 0 var(--depth-1) 0 0 var(--e);
+  }
+  .ky-tile svg {
+    width: 22px;
+    height: 22px;
+  }
+  .ky-tile--primary {
+    --e: var(--primary-edge);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .ky-tile--sun {
+    --e: var(--sun-edge);
+    background: var(--sun);
+    color: var(--on-accent);
+  }
+  .ky-tile--pink {
+    --e: var(--pink-edge);
+    background: var(--pink);
+    color: var(--on-accent);
+  }
+  .ky-tile--mint {
+    --e: var(--mint-edge);
+    background: var(--mint);
+    color: var(--on-accent);
+  }
+
+  /* Hero surface: deepest layer on the screen (depth-4), at most one per screen. */
+  .ky-card--hero {
+    --d: var(--depth-4);
+    border-radius: var(--radius-xl);
+  }
+
+  /* Card link focus ring also needs the card's own depth. */
+  .ky-card--link {
+    cursor: pointer;
+  }
+
+  /* Fields in grids may shrink (date/time inputs have a wide intrinsic size). */
+  .ky-field,
+  .ky-input {
+    min-width: 0;
+  }
+
+  /* Modal actions sit side by side and stack when the labels do not fit. */
+  .ky-modal__actions > .ky-btn {
+    flex: 1 1 140px;
+    white-space: nowrap;
+  }
+
+  /* Native select inside a ky-input: room for the chevron. */
+  select.ky-input {
+    appearance: none;
+    padding-right: 44px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3b8c8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 20px;
+    cursor: pointer;
+  }
+
+  /* Modal backdrop: flat dim, no blur. */
+  dialog.ky-modal {
+    margin: auto;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+  dialog.ky-modal::backdrop {
+    background: rgb(0 0 0 / 0.65);
+  }
+
+  /* Fixed bottom bar for the one main action on a screen. */
+  .ky-actionbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: 100%;
+    max-width: 28rem;
+    margin: 0 auto;
+    padding: var(--space-4) var(--space-4) var(--space-3);
+    border-top: var(--stroke-thin) solid var(--outline-soft);
+    background: var(--bg);
+  }
+}
+
+/* QR scanner laser line */
 @keyframes scan-line {
   0% {
     top: 0%;
@@ -29,3 +233,8 @@ body {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .ky-chip {
+    transition: none;
+  }
+}

@@ -132,43 +132,39 @@ export const QrScanner: React.FC<QrScannerProps> = ({ onScanSuccess, onCancel })
   }, []);
 
   return (
-    <div className="relative flex flex-col items-center justify-between min-h-[460px] w-full bg-zinc-950 rounded-3xl overflow-hidden border border-zinc-900 p-6 shadow-2xl">
-      {/* Header Info */}
-      <div className="w-full flex items-center justify-between z-10">
+    <div className="ky-card ky-card--hero flex flex-col items-center gap-6 w-full">
+      {/* Header */}
+      <div className="w-full flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-white tracking-wide">Pindai Kode QR</h3>
-          <p className="text-[10px] font-semibold text-zinc-400 mt-0.5">Arahkan kamera belakang ke kode QR absensi</p>
+          <h3 className="ky-card__title">Pindai kode QR</h3>
+          <p className="text-sm text-ink-muted">Arahkan kamera belakang ke kode QR absensi.</p>
         </div>
-        <button
-          onClick={onCancel}
-          className="p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <Button variant="secondary" size="sm" className="ky-btn--icon shrink-0" onClick={onCancel} aria-label="Tutup pemindai">
+          <X strokeWidth={2.5} />
+        </Button>
       </div>
 
       {/* Reader Box */}
-      <div className="relative w-full aspect-square max-w-[280px] rounded-3xl overflow-hidden border-2 border-zinc-800 bg-zinc-900/60 flex items-center justify-center my-6 shadow-2xl">
+      <div className="relative w-full aspect-square max-w-[280px] rounded-lg overflow-hidden border border-outline bg-sunken flex items-center justify-center">
         <div
           id={qrRegionId}
           className={`w-full h-full object-cover [&_video]:object-cover [&_video]:w-full [&_video]:h-full ${error ? 'hidden' : 'block'}`}
         />
 
         {error ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-3">
-            <p className="text-[11px] font-bold text-red-400">{error}</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-4">
+            <p className="text-sm font-bold text-danger">{error}</p>
             {permissionError && (
-              <Button size="sm" variant="secondary" onClick={startScanner} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
-                Buka Kamera
+              <Button size="sm" variant="secondary" onClick={startScanner} leftIcon={<RefreshCw strokeWidth={2.5} />}>
+                Buka kamera
               </Button>
             )}
           </div>
         ) : (
-          /* Scanning Overlay Guideline Box */
-          <div className="absolute inset-12 border-2 border-blue-500 rounded-2xl pointer-events-none ring-4 ring-blue-500/10">
-            {/* Scan Laser Animation */}
+          /* Scanning guide */
+          <div className="absolute inset-12 border-[3px] border-sun rounded-md pointer-events-none">
             <div
-              className="w-full h-0.5 bg-blue-500 shadow-md shadow-blue-400 absolute left-0"
+              className="w-full h-1 bg-sun absolute left-0 rounded-full"
               style={{
                 animation: 'scan-line 2s ease-in-out infinite',
               }}
@@ -178,28 +174,22 @@ export const QrScanner: React.FC<QrScannerProps> = ({ onScanSuccess, onCancel })
       </div>
 
       {/* Bottom Controls */}
-      <div className="w-full flex flex-col items-center gap-4 z-10">
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-          accept="image/*"
-          className="hidden"
-        />
+      <div className="w-full flex flex-col items-center gap-3">
+        <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          block
           onClick={handleGalleryClick}
           disabled={isScanningFile}
-          className="w-full py-3.5 px-4 rounded-2xl border border-zinc-800 hover:border-zinc-700 bg-zinc-900/60 hover:bg-zinc-900 text-zinc-300 hover:text-white text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          leftIcon={<ImageIcon strokeWidth={2.5} />}
         >
-          <ImageIcon className="w-4 h-4 text-blue-500" />
-          {isScanningFile ? 'Membaca QR...' : 'Pilih dari Galeri'}
-        </button>
+          {isScanningFile ? 'Membaca QR...' : 'Pilih dari galeri'}
+        </Button>
 
-        <div className="text-[9px] font-extrabold text-zinc-500 animate-pulse tracking-widest uppercase">
-          {isScanningFile ? 'Mendekode...' : 'Memindai...'}
-        </div>
+        <span className="text-sm text-ink-muted" role="status">
+          {isScanningFile ? 'Mendekode gambar...' : 'Memindai...'}
+        </span>
       </div>
     </div>
   );

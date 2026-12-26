@@ -1,0 +1,144 @@
+/* Kenyal tokens (from the Kenyal design system tokens.css). Fonts load via next/font/local in app/layout.tsx. */
+:root, [data-theme="light"] {
+  --bg: #ffffff; /* Latar halaman. */
+  --surface: #ffffff; /* Isi kartu, input, dan modal. Di tema terang sama dengan bg; pemisahnya outline dan tebal bawah. */
+  --surface-sunken: #f1f3f9; /* Bidang cekung: jalur tab, jalur progres, tombol nonaktif, band selang-seling. */
+  --ink: #23262f; /* Teks utama di bg, surface, dan surface-sunken. */
+  --ink-muted: #5a6072; /* Teks pendukung di bg, surface, dan surface-sunken. */
+  --outline: #4a4e5c; /* Garis tepi 1px sekaligus tebal bawah untuk elemen netral: kartu, tombol sekunder, avatar. */
+  --outline-soft: #7d8395; /* Garis tepi dan tebal bawah kontrol yang lebih tenang: input, checkbox, tab. */
+  --primary: #2b59ff; /* Aksi utama, tautan, tab aktif. Satu tombol primary per layar. */
+  --primary-edge: #1836a8; /* Tebal bawah dan outline untuk bidang primary. */
+  --on-primary: #ffffff; /* Teks dan ikon di atas primary. */
+  --primary-soft: #e4eaff; /* Latar info dan pilihan aktif. Teks di atasnya memakai ink. */
+  --sun: #ffc531; /* Aksen kuning: sorotan, badge baru, peringatan. Teks di atasnya on-accent. */
+  --sun-edge: #a06a00; /* Tebal bawah untuk bidang sun. */
+  --pink: #ff9dbb; /* Aksen pink untuk ilustrasi, avatar, kategori. Teks di atasnya on-accent. */
+  --pink-edge: #b23f68; /* Tebal bawah untuk bidang pink. */
+  --mint: #6be0b6; /* Aksen mint: sukses, progres selesai. Teks di atasnya on-accent. */
+  --mint-edge: #147a58; /* Tebal bawah untuk bidang mint. */
+  --on-accent: #23262f; /* Teks dan ikon di atas sun, pink, dan mint, di kedua tema. */
+  --danger: #cf2440; /* Aksi menghapus dan pesan galat. Juga teks galat di bg dan surface. */
+  --danger-edge: #851024; /* Tebal bawah dan outline untuk bidang danger. */
+  --on-danger: #ffffff; /* Teks dan ikon di atas danger. */
+  --focus: #23262f; /* Cincin fokus solid 3px di bg, surface, dan surface-sunken. */
+}
+[data-theme="dark"] {
+  --bg: #16181f;
+  --surface: #20232d;
+  --surface-sunken: #2a2e3a;
+  --ink: #f4f5fa;
+  --ink-muted: #b3b8c8;
+  --outline: #8a91a8;
+  --outline-soft: #7f869c;
+  --primary: #8fa8ff;
+  --primary-edge: #5169c4;
+  --on-primary: #10162e;
+  --primary-soft: #2a3563;
+  --sun: #ffc531;
+  --sun-edge: #a06a00;
+  --pink: #ff9dbb;
+  --pink-edge: #b8456e;
+  --mint: #6be0b6;
+  --mint-edge: #1d8a65;
+  --on-accent: #23262f;
+  --danger: #ff8a99;
+  --danger-edge: #c24f61;
+  --on-danger: #2b0a10;
+  --focus: #ffc531;
+}
+:root {
+  --space-1: 4px; /* Jarak ikon ke teks kecil. */
+  --space-2: 8px; /* Jarak antar badge, isi tombol. */
+  --space-3: 12px; /* Padding vertikal kontrol. */
+  --space-4: 16px; /* Jarak antar kontrol, gutter mobile. */
+  --space-6: 24px; /* Padding kartu, jarak antar kartu. */
+  --space-8: 32px; /* Padding modal. */
+  --space-12: 48px; /* Jarak antar blok di satu seksi. */
+  --space-20: 80px; /* Jarak antar seksi halaman. */
+  --radius-sm: 8px; /* Checkbox, elemen kecil. */
+  --radius-md: 12px; /* Tombol, input, tab. */
+  --radius-lg: 16px; /* Kartu, alert, avatar besar. */
+  --radius-xl: 32px; /* Modal dan panel hero. */
+  --radius-full: 999px; /* Badge, switch, progres. */
+  --depth-1: 3px; /* Tebal bawah elemen kecil: badge interaktif, checkbox, tab aktif. */
+  --depth-2: 5px; /* Tebal bawah tombol, input, avatar. */
+  --depth-3: 8px; /* Tebal bawah kartu dan alert. */
+  --depth-4: 14px; /* Tebal bawah modal dan panel hero. Maksimal satu per layar. */
+  --stroke-thin: 1px; /* Outline semua permukaan. */
+  --stroke-focus: 3px; /* Tebal cincin fokus. */
+  --font-display: var(--font-fredoka), "Fredoka", "Baloo 2", system-ui, sans-serif;
+  --font-body: var(--font-nunito), "Nunito Sans", system-ui, sans-serif;
+  --text-display: 600 56px/60px var(--font-display); /* Judul hero, satu per halaman. */
+  --text-heading-1: 600 40px/46px var(--font-display); /* Judul halaman. */
+  --text-heading-2: 600 28px/34px var(--font-display); /* Judul seksi dan modal. */
+  --text-heading-3: 500 20px/26px var(--font-display); /* Judul kartu. */
+  --text-body-lg: 400 18px/28px var(--font-body); /* Paragraf pembuka. */
+  --text-body: 400 16px/25px var(--font-body); /* Teks isi. */
+  --text-body-strong: 700 16px/25px var(--font-body); /* Penekanan, nama orang, harga. */
+  --text-label: 500 16px/20px var(--font-display); /* Teks tombol, tab, badge besar. */
+  --text-caption: 500 14px/20px var(--font-body); /* Keterangan, bantuan input, metadata. Ukuran terkecil. */
+}
+.display {
+  font-family: var(--font-display);
+  font-size: 56px;
+  line-height: 60px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.heading-1 {
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 46px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.heading-2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.heading-3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.body-lg {
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 25px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-strong {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 25px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

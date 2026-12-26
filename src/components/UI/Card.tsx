@@ -1,20 +1,43 @@
 import React from 'react';
+import Link from 'next/link';
+
+type CardTone = 'neutral' | 'primary' | 'sun' | 'pink' | 'mint';
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  tone?: CardTone;
+  hero?: boolean;
+  /** Kept for older call sites; a card is only raised on hover when it is a link (see LinkCard). */
   hoverable?: boolean;
 }
 
-export const Card: React.FC<CardProps> = ({ children, className = '', hoverable = false, ...props }) => {
+const toneClass = (tone: CardTone) => (tone === 'neutral' ? '' : `ky-card--${tone}`);
+
+export const Card: React.FC<CardProps> = ({
+  children,
+  className = '',
+  tone = 'neutral',
+  hero = false,
+  hoverable: _hoverable,
+  ...props
+}) => {
   return (
-    <div
-      className={`bg-white dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-900 rounded-3xl p-5 shadow-sm ${
-        hoverable ? 'transition-all duration-200 hover:shadow-md hover:border-zinc-200 dark:hover:border-zinc-800 hover:scale-[1.01]' : ''
-      } ${className}`}
-      {...props}
-    >
+    <div className={`ky-card ${toneClass(tone)} ${hero ? 'ky-card--hero' : ''} ${className}`} {...props}>
       {children}
     </div>
   );
 };
+
+interface LinkCardProps {
+  href: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/** Whole-card link: lifts on hover and presses down on click. */
+export const LinkCard: React.FC<LinkCardProps> = ({ href, className = '', children }) => (
+  <Link href={href} className={`ky-card ky-card--link ${className}`}>
+    {children}
+  </Link>
+);
 
 export default Card;

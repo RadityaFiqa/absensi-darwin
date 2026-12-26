@@ -10,12 +10,10 @@ export const GlobalLoading: React.FC<GlobalLoadingProps> = ({ message = 'Mempros
   if (!isVisible) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/30 dark:bg-zinc-950/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="flex flex-col items-center gap-4 p-6 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-3xl shadow-2xl max-w-xs w-full mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+      <div className="ky-modal flex flex-col items-center gap-4 text-center max-w-xs" role="status">
         <LoadingSpinner size="lg" />
-        <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300 animate-pulse text-center tracking-wide">
-          {message}
-        </p>
+        <p className="font-heading font-medium text-ink">{message}</p>
       </div>
     </div>
   );

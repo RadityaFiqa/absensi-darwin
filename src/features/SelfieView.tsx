@@ -66,7 +66,7 @@ export const SelfieView: React.FC<SelfieViewProps> = ({ onSuccess, onCancel, act
   const titleAction = actionType === 'check_out' ? 'Clock Out' : 'Clock In';
 
   return (
-    <div className="w-full max-w-md mx-auto p-4 flex flex-col justify-center min-h-[80vh]">
+    <div className="w-full p-4 flex flex-col justify-center min-h-[90vh]">
       {toastMessage && (
         <Toast message={toastMessage} type="error" onClose={handleToastClose} />
       )}

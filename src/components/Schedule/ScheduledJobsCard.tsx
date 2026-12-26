@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Calendar, Clock, CheckCircle2, AlertTriangle, 
-  XCircle, Play, RefreshCw, Sparkles, Image as ImageIcon,
-  MapPin, ShieldAlert, AlertCircle
+import {
+  Calendar, Clock, CheckCircle2, AlertTriangle,
+  XCircle, Play, RefreshCw, Image as ImageIcon,
+  MapPin, AlertCircle, Sun, Moon,
 } from 'lucide-react';
 import Card from '@/components/UI/Card';
 import Button from '@/components/UI/Button';
+import { Alert, Badge, CardHeader, Stat } from '@/components/UI/Kenyal';
 import axiosInstance from '@/lib/axios';
 import { DEFAULT_TIMEZONE, formatTimeInTimezone, getTimezoneAbbr } from '@/lib/timezone';
 
@@ -86,210 +87,145 @@ export const ScheduledJobsCard: React.FC<ScheduledJobsCardProps> = ({
   const renderStatusBadge = (status: string) => {
     switch (status) {
       case 'SUCCESS':
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Berhasil (Success)
-          </span>
-        );
+        return <Badge tone="mint"><CheckCircle2 strokeWidth={2.5} /> Berhasil</Badge>;
       case 'RUNNING':
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center gap-1 animate-pulse">
-            <RefreshCw className="w-3 h-3 animate-spin" /> Sedang Proses
-          </span>
-        );
+        return <Badge tone="primary"><RefreshCw className="animate-spin" strokeWidth={2.5} /> Sedang proses</Badge>;
       case 'PENDING':
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-1">
-            <Clock className="w-3 h-3" /> Menunggu Jadwal
-          </span>
-        );
+        return <Badge tone="sun"><Clock strokeWidth={2.5} /> Menunggu jadwal</Badge>;
       case 'MISSED':
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3" /> Terlewat (Missed)
-          </span>
-        );
+        return <Badge tone="pink"><AlertTriangle strokeWidth={2.5} /> Terlewat</Badge>;
       case 'SKIPPED':
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border border-zinc-500/20 flex items-center gap-1">
-            <AlertCircle className="w-3 h-3" /> Dilewati (Skipped)
-          </span>
-        );
+        return <Badge tone="soft"><AlertCircle strokeWidth={2.5} /> Dilewati</Badge>;
       case 'FAILED':
       default:
-        return (
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 flex items-center gap-1">
-            <XCircle className="w-3 h-3" /> Gagal (Failed)
-          </span>
-        );
+        return <Badge tone="danger"><XCircle strokeWidth={2.5} /> Gagal</Badge>;
     }
   };
 
   const renderJobCard = (job?: AttendanceJob, defaultTitle: string = 'Check In') => {
     if (!job) {
       return (
-        <div className="p-4 rounded-2xl border border-zinc-100 dark:border-zinc-900 bg-zinc-50/50 dark:bg-zinc-900/30 flex flex-col items-center justify-center text-center py-6 gap-1">
-          <Clock className="w-6 h-6 text-zinc-300 dark:text-zinc-700" />
-          <span className="text-xs font-bold text-zinc-400 dark:text-zinc-500">
-            Belum ada jadwal {defaultTitle} untuk hari ini
-          </span>
-          <span className="text-[10px] text-zinc-400 dark:text-zinc-600">
-            Pastikan jadwal & absen otomatis sudah diaktifkan
-          </span>
+        <div className="ky-panel flex flex-col items-center justify-center text-center py-8 gap-2">
+          <Clock className="w-6 h-6 text-ink-muted" strokeWidth={2.5} aria-hidden="true" />
+          <span className="font-heading font-medium text-ink">Belum ada jadwal {defaultTitle} hari ini</span>
+          <span className="text-sm text-ink-muted">Pastikan jadwal dan absen otomatis sudah aktif.</span>
         </div>
       );
     }
 
     return (
-      <div className="p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 shadow-sm flex flex-col gap-3">
+      <div className="ky-panel flex flex-col gap-4">
         {/* Title & Status */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-              {job.attendance_type === 'CHECK_IN' ? '☀️ Clock In' : '🌙 Clock Out'}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="font-heading text-lg font-medium text-ink flex items-center gap-2">
+            {job.attendance_type === 'CHECK_IN' ? (
+              <Sun className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
+            ) : (
+              <Moon className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
+            )}
+            {job.attendance_type === 'CHECK_IN' ? 'Clock In' : 'Clock Out'}
+          </span>
           {renderStatusBadge(job.status)}
         </div>
 
         {/* Window & Scheduled Random Time */}
-        <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-150 dark:border-zinc-850">
-          <div>
-            <span className="text-[9px] font-black text-zinc-400 uppercase tracking-wider block">
-              Jendela 10 Menit
-            </span>
-            <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 tabular-nums">
-              {formatWindow(job.window_start_time, job.window_end_time)}
-            </span>
-          </div>
-
-          <div>
-            <span className="text-[9px] font-black text-blue-500 uppercase tracking-wider block">
-              Waktu Acak Terpilih
-            </span>
-            <span className="text-xs font-black text-blue-600 dark:text-blue-400 tabular-nums">
-              {formatTimeOnly(job.scheduled_time)}
-            </span>
-          </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label="Jendela 10 menit" value={formatWindow(job.window_start_time, job.window_end_time)} />
+          <Stat label="Waktu acak terpilih" value={formatTimeOnly(job.scheduled_time)} />
         </div>
 
         {/* Persisted Selected Photo */}
-        <div className="flex items-center gap-3 p-2.5 rounded-xl border border-zinc-150 dark:border-zinc-850 bg-white dark:bg-zinc-900">
-          <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex-shrink-0 border border-zinc-200 dark:border-zinc-700">
+        <div className="flex items-center gap-3">
+          <span className="ky-avatar ky-avatar--sm ky-avatar--sun">
             {job.photo_data ? (
-              <img
-                src={job.photo_data}
-                alt={job.photo_name || 'Foto Terpilih'}
-                className="w-full h-full object-cover"
-              />
+              <img src={job.photo_data} alt="" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-zinc-400">
-                <ImageIcon className="w-5 h-5" />
-              </div>
+              <ImageIcon className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
             )}
-          </div>
-
+          </span>
           <div className="flex flex-col min-w-0 flex-1">
-            <span className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">
-              Foto Dipilih Acak (Tersimpan)
-            </span>
-            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
-              {job.photo_name || (job.photo_id ? `Foto #${job.photo_id}` : 'Belum Ada Foto')}
-            </span>
-            <span className="text-[9px] text-zinc-400 dark:text-zinc-500">
-              Tetap sama saat percobaan ulang (retry)
+            <span className="text-sm text-ink-muted">Foto terpilih (tetap sama saat dicoba ulang)</span>
+            <span className="font-bold text-ink truncate">
+              {job.photo_name || (job.photo_id ? `Foto #${job.photo_id}` : 'Belum ada foto')}
             </span>
           </div>
         </div>
 
         {/* Location & Executed Info */}
-        <div className="flex flex-col gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-          {job.location_name && (
-            <div className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
-              <span className="truncate">Lokasi: {job.location_name}</span>
-            </div>
-          )}
-
-          {job.executed_at && (
-            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-              <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>Dieksekusi pada: {formatTimeOnly(job.executed_at)}</span>
-            </div>
-          )}
-
-          {job.attempts > 0 && job.status !== 'SUCCESS' && (
-            <div className="text-[10px] text-zinc-400">
-              Percobaan: {job.attempts} dari {job.max_attempts}
-            </div>
-          )}
-        </div>
+        {(job.location_name || job.executed_at || (job.attempts > 0 && job.status !== 'SUCCESS')) && (
+          <div className="flex flex-col gap-1 text-sm text-ink-muted">
+            {job.location_name && (
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                <span className="truncate">Lokasi: {job.location_name}</span>
+              </div>
+            )}
+            {job.executed_at && (
+              <div className="flex items-center gap-2 text-ink">
+                <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                <span>Dieksekusi pada {formatTimeOnly(job.executed_at)}</span>
+              </div>
+            )}
+            {job.attempts > 0 && job.status !== 'SUCCESS' && (
+              <div>Percobaan {job.attempts} dari {job.max_attempts}</div>
+            )}
+          </div>
+        )}
 
         {/* Last Error / Failure / Reconcile Details */}
         {job.last_error && (
-          <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200/80 dark:border-red-900/40 text-[11px] text-red-700 dark:text-red-400 leading-snug">
-            <strong>Detail:</strong> {job.last_error}
-          </div>
+          <Alert tone="danger" title="Detail galat">
+            <span className="text-sm">{job.last_error}</span>
+          </Alert>
         )}
       </div>
     );
   };
 
   return (
-    <Card className="flex flex-col gap-4 bg-white dark:bg-zinc-950 border-zinc-150 dark:border-zinc-900 shadow-sm">
-      {/* Card Header */}
-      <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
-            <Calendar className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-              Eksekusi Terjadwal Hari Ini
-            </h3>
-            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-              Acak 10 menit • Foto galeri persisten • Bebas duplikasi
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors cursor-pointer"
-          title="Perbarui Status Pekerjaan"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-500' : ''}`} />
-        </button>
-      </div>
+    <Card className="flex flex-col gap-5">
+      <CardHeader
+        icon={<Calendar strokeWidth={2.5} />}
+        iconTone="sun"
+        title="Eksekusi terjadwal"
+        caption="Waktu acak 10 menit dengan foto galeri yang tetap."
+        trailing={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="ky-btn--icon"
+            onClick={onRefresh}
+            disabled={isLoading}
+            aria-label="Perbarui status pekerjaan"
+            title="Perbarui status pekerjaan"
+          >
+            <RefreshCw className={isLoading ? 'animate-spin' : ''} strokeWidth={2.5} />
+          </Button>
+        }
+      />
 
       {actionMessage && (
-        <div className="p-3 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold leading-normal shadow-md animate-in fade-in duration-300">
-          {actionMessage}
-        </div>
+        <Alert tone={actionMessage.startsWith('Gagal') ? 'danger' : 'success'}>
+          <span className="text-sm">{actionMessage}</span>
+        </Alert>
       )}
 
-      {/* Check In Job Card */}
       {renderJobCard(checkInJob, 'Clock In')}
-
-      {/* Check Out Job Card */}
       {renderJobCard(checkOutJob, 'Clock Out')}
 
       {/* Manual Trigger Worker Button for Review / Testing */}
-      <div className="pt-2 border-t border-zinc-100 dark:border-zinc-900 flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2 pt-2">
         <Button
-          type="button"
           variant="secondary"
-          size="sm"
+          block
           onClick={handleTriggerWorker}
           isLoading={isTriggering}
-          leftIcon={<Play className="w-3.5 h-3.5 text-blue-500 fill-blue-500" />}
-          className="w-full py-2.5 rounded-2xl text-xs font-bold"
+          leftIcon={<Play strokeWidth={2.5} />}
         >
-          {isTriggering ? 'Memproses Siklus...' : 'Uji / Jalankan Siklus Pekerja Sekarang'}
+          {isTriggering ? 'Memproses siklus...' : 'Jalankan siklus sekarang'}
         </Button>
-        <span className="text-[10px] text-zinc-400 text-center leading-relaxed">
-          Pekerja background juga berjalan otomatis setiap menit di server.
+        <span className="text-sm text-ink-muted text-center">
+          Pekerja di server juga berjalan otomatis setiap menit.
         </span>
       </div>
     </Card>

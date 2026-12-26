@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ConfirmView from '@/features/ConfirmView';
 import { useAttendanceStore } from '@/store/useAttendanceStore';
-import LoadingSpinner from '@/components/UI/LoadingSpinner';
+import { PageLoading } from '@/components/UI/LoadingSpinner';
 
 import { useAuth } from '@/hooks/useAuth';
 
@@ -29,11 +29,7 @@ export default function ConfirmPage() {
   }, [verificationId, selfieBase64, mounted, isAuthenticated, router]);
 
   if (!mounted || !isAuthenticated || !verificationId || !selfieBase64) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-zinc-50 dark:bg-zinc-950">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
+    return <PageLoading />;
   }
 
   return (

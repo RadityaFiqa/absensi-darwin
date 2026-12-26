@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// Kenyal typefaces: Fredoka for headings, labels and buttons; Nunito Sans for body text.
+const fredoka = localFont({
+  src: "./fonts/Fredoka-Variable.woff2",
+  variable: "--font-fredoka",
+  weight: "300 700",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const nunitoSans = localFont({
+  src: "./fonts/NunitoSans-Variable.woff2",
+  variable: "--font-nunito",
+  weight: "200 1000",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -22,8 +27,8 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  themeColor: "#16181f",
 };
-
 
 export default function RootLayout({
   children,
@@ -31,13 +36,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}>
-      <body className="min-h-full bg-zinc-100 dark:bg-zinc-900 flex justify-center items-stretch text-zinc-900 dark:text-zinc-100 font-sans">
-        <main className="w-full max-w-md bg-white dark:bg-zinc-950 shadow-2xl min-h-screen flex flex-col relative border-x border-zinc-100 dark:border-zinc-900 overflow-y-auto">
+    <html
+      lang="id"
+      data-theme="dark"
+      className={`${fredoka.variable} ${nunitoSans.variable} h-full antialiased dark`}
+    >
+      <body className="min-h-full bg-bg text-ink font-sans flex justify-center items-stretch">
+        <main className="w-full max-w-md bg-bg min-h-screen flex flex-col relative sm:border-x sm:border-outline-soft overflow-y-auto">
           {children}
         </main>
       </body>
     </html>
   );
 }
-

@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Images, Upload, Trash2, Eye, CheckCircle2, 
-  AlertTriangle, RefreshCw, X, ShieldAlert 
+import {
+  Images, Upload, Trash2, Eye, CheckCircle2,
+  AlertTriangle, RefreshCw, X,
 } from 'lucide-react';
 import Card from '@/components/UI/Card';
 import Button from '@/components/UI/Button';
+import { Alert, Badge, CardHeader, Modal, Switch } from '@/components/UI/Kenyal';
 import axiosInstance from '@/lib/axios';
 
 export interface UserPhoto {
@@ -200,74 +201,74 @@ export const PhotoGalleryCard: React.FC<PhotoGalleryCardProps> = ({ onPhotosUpda
   const enabledPhotosCount = photos.filter((p) => p.is_enabled).length;
 
   return (
-    <Card className="flex flex-col gap-4 bg-white dark:bg-zinc-950 border-zinc-150 dark:border-zinc-900 shadow-sm">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-            <Images className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
-              Galeri Foto Presensi
-            </h3>
-            <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-0.5">
-              Rotasi foto acak setiap eksekusi absensi otomatis
-            </p>
-          </div>
-        </div>
+    <Card className="flex flex-col gap-5">
+      <CardHeader
+        icon={<Images strokeWidth={2.5} />}
+        iconTone="pink"
+        title="Foto presensi"
+        caption="Dirotasi acak setiap absen otomatis."
+        trailing={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="ky-btn--icon"
+            onClick={fetchPhotos}
+            disabled={isLoading}
+            aria-label="Segarkan galeri"
+            title="Segarkan galeri"
+          >
+            <RefreshCw className={isLoading ? 'animate-spin' : ''} strokeWidth={2.5} />
+          </Button>
+        }
+      />
 
-        <button
-          onClick={fetchPhotos}
-          disabled={isLoading}
-          className="p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors cursor-pointer"
-          title="Segarkan Galeri"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-500' : ''}`} />
-        </button>
-      </div>
-
-      {/* Counter Pill */}
-      <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-850 text-xs">
-        <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-          Status Rotasi Foto:
-        </span>
-        <div className="flex items-center gap-1.5 font-bold">
-          {enabledPhotosCount > 0 ? (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {enabledPhotosCount} aktif dari {photos.length} foto
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-amber-500 text-xs font-extrabold animate-pulse">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              0 foto aktif
-            </span>
-          )}
-        </div>
+      {/* Rotation status */}
+      <div className="ky-panel flex items-center justify-between gap-3">
+        <span className="text-sm text-ink-muted">Status rotasi foto</span>
+        {enabledPhotosCount > 0 ? (
+          <Badge tone="mint">
+            <CheckCircle2 strokeWidth={2.5} />
+            {enabledPhotosCount} aktif dari {photos.length} foto
+          </Badge>
+        ) : (
+          <Badge tone="sun">
+            <AlertTriangle strokeWidth={2.5} />
+            0 foto aktif
+          </Badge>
+        )}
       </div>
 
       {/* Warning if 0 active photos */}
       {enabledPhotosCount === 0 && !isLoading && (
-        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-400 text-xs font-medium flex items-start gap-2">
-          <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-          <div className="leading-snug text-[11px]">
-            <strong>Perhatian:</strong> Tidak ada foto aktif di galeri. Pekerjaan absen otomatis akan <strong>dilewati (SKIPPED)</strong> jika tidak ada minimal 1 foto aktif.
-          </div>
-        </div>
+        <Alert tone="warning" title="Belum ada foto aktif">
+          <span className="text-sm">
+            Absen otomatis akan dilewati (SKIPPED) sampai minimal 1 foto aktif. Unggah foto lalu nyalakan
+            &quot;Gunakan&quot;.
+          </span>
+        </Alert>
       )}
 
       {/* Error alert */}
       {error && (
-        <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center justify-between">
-          <span>{error}</span>
-          <button onClick={() => setError(null)} className="p-1 text-red-400 hover:text-red-600">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <Alert
+          tone="danger"
+          title="Galeri bermasalah"
+          action={
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="shrink-0 -m-1 grid place-items-center w-11 h-11 rounded-md cursor-pointer hover:bg-black/10"
+              aria-label="Tutup pesan galat"
+            >
+              <X className="w-5 h-5" strokeWidth={2.5} />
+            </button>
+          }
+        >
+          <span className="text-sm">{error}</span>
+        </Alert>
       )}
 
-      {/* Upload button Strip */}
+      {/* Upload */}
       <div className="flex flex-col gap-2">
         <input
           ref={fileInputRef}
@@ -279,202 +280,137 @@ export const PhotoGalleryCard: React.FC<PhotoGalleryCardProps> = ({ onPhotosUpda
           disabled={isUploading}
         />
         <Button
-          type="button"
-          variant="outline"
+          variant="secondary"
+          block
           onClick={() => fileInputRef.current?.click()}
           isLoading={isUploading}
-          leftIcon={<Upload className="w-4 h-4 text-blue-500" />}
-          className="w-full py-3 rounded-2xl border-dashed border-2 border-zinc-200 dark:border-zinc-800 hover:border-blue-500 dark:hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 text-xs font-extrabold text-zinc-700 dark:text-zinc-200 transition-all cursor-pointer"
+          leftIcon={<Upload strokeWidth={2.5} />}
         >
-          {isUploading ? 'Memverifikasi Wajah & Mengunggah...' : '+ Unggah Foto Baru (Bisa Multi-Select JPG/PNG)'}
+          {isUploading ? 'Memverifikasi wajah dan mengunggah...' : 'Unggah foto'}
         </Button>
-        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 text-center">
-          Format didukung: JPG, PNG • Ukuran maks: 5MB per foto • Otomatis dipotong simetris
+        <span className="text-sm text-ink-muted text-center">
+          JPG atau PNG, maks. 5 MB per foto, bisa pilih beberapa. Foto dipotong persegi otomatis.
         </span>
       </div>
 
       {/* Photo Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 py-4 animate-pulse">
-          <div className="h-36 bg-zinc-200 dark:bg-zinc-900 rounded-2xl" />
-          <div className="h-36 bg-zinc-200 dark:bg-zinc-900 rounded-2xl" />
+        <div className="grid grid-cols-2 gap-3 animate-pulse" aria-busy="true">
+          <div className="h-44 bg-sunken rounded-lg" />
+          <div className="h-44 bg-sunken rounded-lg" />
         </div>
       ) : photos.length === 0 ? (
-        <div className="p-8 text-center flex flex-col items-center justify-center gap-2 border border-zinc-100 dark:border-zinc-900 rounded-2xl bg-zinc-50/40 dark:bg-zinc-900/20">
-          <Images className="w-8 h-8 text-zinc-300 dark:text-zinc-650" />
-          <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-            Belum ada foto dalam galeri
-          </p>
-          <p className="text-[10px] text-zinc-400 dark:text-zinc-550 max-w-xs">
-            Unggah satu atau beberapa foto selfie Anda untuk digunakan saat absen terjadwal acak.
+        <div className="ky-panel py-10 text-center flex flex-col items-center gap-2">
+          <Images className="w-8 h-8 text-ink-muted" strokeWidth={2.5} aria-hidden="true" />
+          <p className="font-heading font-medium text-ink">Belum ada foto di galeri</p>
+          <p className="text-sm text-ink-muted max-w-xs">
+            Unggah satu atau beberapa foto selfie untuk dipakai saat absen terjadwal.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {photos.map((photo) => (
             <div
               key={photo.id}
-              className={`group relative rounded-2xl overflow-hidden border transition-all duration-200 flex flex-col ${
-                photo.is_enabled
-                  ? 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm'
-                  : 'border-zinc-100 dark:border-zinc-900/60 bg-zinc-50/50 dark:bg-zinc-950/40 opacity-60'
+              className={`flex flex-col rounded-lg border overflow-hidden ${
+                photo.is_enabled ? 'border-outline bg-surface' : 'border-outline-soft bg-sunken'
               }`}
             >
-              {/* Thumbnail Container */}
-              <div className="relative aspect-square w-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+              {/* Thumbnail */}
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(photo)}
+                className="relative aspect-square w-full bg-sunken overflow-hidden cursor-pointer border-b border-outline-soft"
+                aria-label={`Lihat foto ${photo.photo_name}`}
+              >
                 {photo.photo_data ? (
                   <img
                     src={photo.photo_data}
-                    alt={photo.photo_name}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    alt=""
+                    className={`w-full h-full object-cover ${photo.is_enabled ? '' : 'opacity-50'}`}
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-zinc-400">
-                    <Images className="w-8 h-8 opacity-40" />
-                  </div>
-                )}
-
-                {/* Status Badge overlay */}
-                <div className="absolute top-2 left-2 z-10">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider backdrop-blur-md shadow-sm ${
-                      photo.is_enabled
-                        ? 'bg-emerald-500/90 text-white'
-                        : 'bg-zinc-700/80 text-zinc-300'
-                    }`}
-                  >
-                    {photo.is_enabled ? 'Aktif' : 'Nonaktif'}
+                  <span className="w-full h-full flex items-center justify-center text-ink-muted">
+                    <Images className="w-8 h-8" strokeWidth={2.5} aria-hidden="true" />
                   </span>
-                </div>
+                )}
+                <span className="absolute top-2 left-2">
+                  <Badge tone={photo.is_enabled ? 'mint' : 'soft'}>{photo.is_enabled ? 'Aktif' : 'Nonaktif'}</Badge>
+                </span>
+                <span className="absolute top-2 right-2 grid place-items-center w-8 h-8 rounded-md bg-bg/80 text-ink">
+                  <Eye className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                </span>
+              </button>
 
-                {/* Preview Trigger button overlay */}
-                <button
-                  type="button"
-                  onClick={() => setPreviewPhoto(photo)}
-                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                  title="Lihat Foto"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Card Footer Info & Controls */}
-              <div className="p-2.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span
-                    className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200 truncate max-w-[100px]"
-                    title={photo.photo_name}
-                  >
+              {/* Footer */}
+              <div className="p-3 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-sm font-bold text-ink truncate" title={photo.photo_name}>
                     {photo.photo_name}
                   </span>
                   <button
                     type="button"
                     onClick={() => setPhotoToDelete(photo)}
-                    className="p-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-zinc-400 hover:text-red-500 transition-colors cursor-pointer"
-                    title="Hapus Foto"
+                    className="shrink-0 -mr-2 grid place-items-center w-11 h-11 rounded-md text-danger hover:bg-sunken cursor-pointer"
+                    aria-label={`Hapus foto ${photo.photo_name}`}
+                    title="Hapus foto"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-5 h-5" strokeWidth={2.5} />
                   </button>
                 </div>
-
-                {/* Switch enable toggle */}
-                <div className="flex items-center justify-between pt-1 border-t border-zinc-100 dark:border-zinc-850">
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-zinc-400">
-                    Gunakan
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => togglePhotoStatus(photo)}
-                    className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      photo.is_enabled ? 'bg-blue-600' : 'bg-zinc-200 dark:bg-zinc-800'
-                    }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                        photo.is_enabled ? 'translate-x-4' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
+                <Switch
+                  checked={photo.is_enabled}
+                  onChange={() => togglePhotoStatus(photo)}
+                  label="Gunakan"
+                  className="text-sm"
+                />
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Lightbox / Enlarged Preview Modal */}
-      {previewPhoto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative max-w-sm w-full bg-zinc-950 border border-zinc-800 rounded-3xl p-4 shadow-2xl flex flex-col items-center gap-4">
-            <div className="w-full flex items-center justify-between border-b border-zinc-900 pb-2">
-              <span className="text-xs font-bold text-white truncate max-w-[200px]">
-                {previewPhoto.photo_name}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPreviewPhoto(null)}
-                className="p-1.5 rounded-full bg-zinc-800 text-zinc-300 hover:text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-800">
+      {/* Preview */}
+      <Modal open={!!previewPhoto} onClose={() => setPreviewPhoto(null)} title={previewPhoto?.photo_name || 'Foto'} titleId="photo-preview-title">
+        {previewPhoto && (
+          <div className="flex flex-col gap-4">
+            <div className="w-full aspect-square rounded-lg overflow-hidden bg-sunken border border-outline-soft">
               {previewPhoto.photo_data && (
-                <img
-                  src={previewPhoto.photo_data}
-                  alt={previewPhoto.photo_name}
-                  className="w-full h-full object-cover"
-                />
+                <img src={previewPhoto.photo_data} alt={previewPhoto.photo_name} className="w-full h-full object-cover" />
               )}
             </div>
-
-            <div className="w-full flex items-center justify-between text-[11px] text-zinc-400 font-medium">
-              <span>Status: {previewPhoto.is_enabled ? 'Aktif' : 'Nonaktif'}</span>
+            <div className="flex items-center justify-between text-sm text-ink-muted">
+              <Badge tone={previewPhoto.is_enabled ? 'mint' : 'soft'}>{previewPhoto.is_enabled ? 'Aktif' : 'Nonaktif'}</Badge>
               <span>{Math.round(previewPhoto.file_size / 1024)} KB</span>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {photoToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative max-w-xs w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 shadow-2xl flex flex-col items-center text-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center">
-              <Trash2 className="w-6 h-6" />
-            </div>
-
-            <div className="space-y-1">
-              <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                Hapus Foto Galeri?
-              </h4>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Foto <strong>&quot;{photoToDelete.photo_name}&quot;</strong> akan dihapus permanen dari rotasi absensi.
-              </p>
-            </div>
-
-            <div className="flex gap-2 w-full mt-1">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setPhotoToDelete(null)}
-                className="flex-1 py-2.5 rounded-xl"
-              >
-                Batal
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={confirmDeletePhoto}
-                className="flex-1 py-2.5 rounded-xl"
-              >
-                Hapus
+            <div className="ky-modal__actions">
+              <Button variant="secondary" block onClick={() => setPreviewPhoto(null)}>
+                Tutup pratinjau
               </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      {/* Delete confirmation */}
+      <Modal open={!!photoToDelete} onClose={() => setPhotoToDelete(null)} title="Hapus foto ini?" titleId="photo-delete-title">
+        {photoToDelete && (
+          <>
+            <p className="ky-modal__text">
+              Foto <strong className="text-ink">&quot;{photoToDelete.photo_name}&quot;</strong> akan dihapus permanen dari
+              rotasi absensi.
+            </p>
+            <div className="ky-modal__actions">
+              <Button variant="secondary" onClick={() => setPhotoToDelete(null)}>
+                Tetap simpan
+              </Button>
+              <Button variant="danger" onClick={confirmDeletePhoto} leftIcon={<Trash2 strokeWidth={2.5} />}>
+                Hapus foto
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
     </Card>
   );
 };
