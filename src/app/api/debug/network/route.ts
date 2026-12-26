@@ -85,7 +85,7 @@ function impersSync(ipv4: boolean, pinned: string | null = null) {
     os_errno: curl.getInfo(CurlInfo.OS_ERRNO),
   });
   try {
-    curl.impersonate('chrome154', true);
+    curl.impersonate(IMPERSONATE === 'chrome' ? 'chrome154' : IMPERSONATE, true);
     curl.setOpt(CurlOpt.URL, URL_LOGIN);
     curl.setOpt(CurlOpt.CONNECTTIMEOUT, 8);
     curl.setOpt(CurlOpt.TIMEOUT, 10);
