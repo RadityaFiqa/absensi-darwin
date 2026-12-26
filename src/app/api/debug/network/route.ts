@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { Session, Curl, CurlOpt, CurlInfo, resolveLibrary } from 'impers';
-import { IMPERSONATE, getNetworkOptions } from '@/lib/http';
+import { IMPERSONATE, getNetworkOptions, resolveForCurl } from '@/lib/http';
 
 /**
  * GET /api/debug/network
@@ -73,7 +73,7 @@ async function impersGet(extra: Record<string, unknown>) {
  * out, the bug is in that loop on this platform, not in the network.
  * Blocks the event loop for at most ~10s (debug endpoint only).
  */
-function impersSync(ipv4: boolean) {
+function impersSync(ipv4: boolean, pinned: string | null = null) {
   const curl = new Curl();
   const info = () => ({
     status: Number(curl.getInfo(CurlInfo.RESPONSE_CODE)) || null,
@@ -91,6 +91,8 @@ function impersSync(ipv4: boolean) {
     curl.setOpt(CurlOpt.TIMEOUT, 10);
     curl.setOpt(CurlOpt.NOSIGNAL, 1);
     if (ipv4) curl.setOpt(CurlOpt.IPRESOLVE, 1);
+    // string array -> curl slist (patched setOpt in lib/http)
+    if (pinned) curl.setOpt(CurlOpt.RESOLVE, [`${HOST}:443:${pinned}`] as unknown as string);
     let bytes = 0;
     curl.setWriteFunction((chunk: Buffer) => {
       bytes += chunk.length;
@@ -139,7 +141,8 @@ export async function GET() {
   const v4 = addrs.find((a) => a.family === 4)?.address;
   const v6 = addrs.find((a) => a.family === 6)?.address;
 
-  const configured = getNetworkOptions();
+  const { ipv4Only, ...configured } = getNetworkOptions();
+  const pinned = await timed(() => resolveForCurl(HOST, ipv4Only));
 
   const [tcp4, tcp6, nodeFetch, impersConfigured, impersHttp11, impersPublicDns] = await Promise.all([
     v4 ? timed(() => tcpConnect(v4, 4)) : Promise.resolve({ ok: false, ms: 0, error: 'no IPv4 address from DNS' }),
@@ -158,6 +161,7 @@ export async function GET() {
   const impersMultiLog = await impersWithMultiLog(configured);
   const syncDefault = impersSync(false);
   const syncIpv4 = syncDefault.ok ? null : impersSync(true);
+  const syncPinned = pinned.result ? impersSync(ipv4Only, pinned.result) : null;
 
   // Public egress IP of this server (to check whether Darwinbox/Cloudflare blocks it)
   const egress = await timed(async () => {
@@ -189,6 +193,7 @@ export async function GET() {
   if (!passed(impersConfigured) && passed(impersIpv4)) hints.push('impers works when forced to IPv4: set IMPERS_IP_RESOLVE=v4');
   if (!passed(impersConfigured) && syncDefault.ok) hints.push("Blocking curl_easy_perform works but impers Session does not: impers' socket polling loop is broken on this platform (see impers_multi_log); the app needs a blocking-request fallback.");
   if (!syncDefault.ok && syncIpv4?.ok) hints.push('Blocking curl works only with IPv4.');
+  if (!syncDefault.ok && syncPinned?.ok) hints.push("curl works once Node resolves the host (DNS pinning): curl's own resolver is what hangs. Pinning is on unless IMPERS_PIN_DNS=0.");
   if (!syncDefault.ok && !syncIpv4?.ok && tcp4.ok) hints.push('Even blocking curl fails while Node connects: a problem inside libcurl-impersonate on this system (see sync timings: dns_s/tcp_s/tls_s/os_errno).');
   if (statusOf(nodeFetch) === 403) hints.push('Plain Node fetch gets 403 from Cloudflare: expected, this is why impers is used.');
 
@@ -197,7 +202,8 @@ export async function GET() {
     target: URL_LOGIN,
     impersonate: IMPERSONATE,
     libcurl: { ...library, cache_dir: process.env.IMPER_CACHE_DIR || '(default user cache)' },
-    configured_network_options: { ...configured, proxy: configured.proxy ? '(set)' : undefined },
+    configured_network_options: { ...configured, ipv4Only, proxy: configured.proxy ? '(set)' : undefined },
+    dns_pinning: { enabled: process.env.IMPERS_PIN_DNS !== '0', resolved: pinned },
     dns_lookup: lookup,
     tcp_ipv4: tcp4,
     tcp_ipv6: tcp6,
@@ -209,6 +215,7 @@ export async function GET() {
     impers_multi_log: impersMultiLog,
     curl_sync: syncDefault,
     curl_sync_ipv4: syncIpv4,
+    curl_sync_pinned: syncPinned,
     server_public_ip: egress,
     hints,
   });
