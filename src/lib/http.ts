@@ -1,4 +1,4 @@
-import { Session, Timeout, type Response } from 'impers';
+import { Session, Timeout, CurlOpt, type Response } from 'impers';
 
 /**
  * Browser fingerprint used for every outbound request to Darwinbox.
@@ -40,6 +40,7 @@ export class UpstreamHttpError extends Error {
  * - IMPERS_HTTP_VERSION     "1.1" | "2" | "3"
  * - IMPERS_PROXY            e.g. "http://user:pass@host:3128" or "socks5://host:1080"
  * - IMPERS_CONNECT_TIMEOUT  seconds to wait for the TCP/TLS connection (default 10)
+ * - IMPERS_IP_RESOLVE       "v4" to make curl use IPv4 only
  */
 export function getNetworkOptions() {
   const dnsServers = (process.env.IMPERS_DNS_SERVERS || '')
@@ -48,10 +49,12 @@ export function getNetworkOptions() {
     .filter(Boolean);
   const httpVersion = process.env.IMPERS_HTTP_VERSION as '1.1' | '2' | '3' | undefined;
   const connectTimeout = Number(process.env.IMPERS_CONNECT_TIMEOUT) || 10;
+  const ipv4Only = process.env.IMPERS_IP_RESOLVE === 'v4';
   return {
     ...(dnsServers.length > 0 ? { dnsServers } : {}),
     ...(httpVersion ? { httpVersion } : {}),
     ...(process.env.IMPERS_PROXY ? { proxy: process.env.IMPERS_PROXY } : {}),
+    ...(ipv4Only ? { curlOptions: { [CurlOpt.IPRESOLVE]: 1 } } : {}),
     connectTimeout,
   };
 }

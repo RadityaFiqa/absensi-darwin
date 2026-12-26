@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { Session, resolveLibrary } from 'impers';
+import { Session, Curl, CurlOpt, CurlInfo, resolveLibrary } from 'impers';
 import { IMPERSONATE, getNetworkOptions } from '@/lib/http';
 
 /**
@@ -67,6 +67,69 @@ async function impersGet(extra: Record<string, unknown>) {
   }
 }
 
+/**
+ * Same request with a plain blocking curl_easy_perform: bypasses impers'
+ * multi/socket polling loop. If this works while the Session variants time
+ * out, the bug is in that loop on this platform, not in the network.
+ * Blocks the event loop for at most ~10s (debug endpoint only).
+ */
+function impersSync(ipv4: boolean) {
+  const curl = new Curl();
+  const info = () => ({
+    status: Number(curl.getInfo(CurlInfo.RESPONSE_CODE)) || null,
+    ip: curl.getInfo(CurlInfo.PRIMARY_IP) || null,
+    dns_s: curl.getInfo(CurlInfo.NAMELOOKUP_TIME),
+    tcp_s: curl.getInfo(CurlInfo.CONNECT_TIME),
+    tls_s: curl.getInfo(CurlInfo.APPCONNECT_TIME),
+    total_s: curl.getInfo(CurlInfo.TOTAL_TIME),
+    os_errno: curl.getInfo(CurlInfo.OS_ERRNO),
+  });
+  try {
+    curl.impersonate('chrome154', true);
+    curl.setOpt(CurlOpt.URL, URL_LOGIN);
+    curl.setOpt(CurlOpt.CONNECTTIMEOUT, 8);
+    curl.setOpt(CurlOpt.TIMEOUT, 10);
+    curl.setOpt(CurlOpt.NOSIGNAL, 1);
+    if (ipv4) curl.setOpt(CurlOpt.IPRESOLVE, 1);
+    let bytes = 0;
+    curl.setWriteFunction((chunk: Buffer) => {
+      bytes += chunk.length;
+    });
+    try {
+      curl.perform();
+    } catch (err: any) {
+      return { ok: false, error: String(err?.message || err), ...info() };
+    }
+    return { ok: true, bytes, ...info() };
+  } finally {
+    curl.cleanup();
+  }
+}
+
+/** One Session request with impers' internal [curl-multi] debug log captured. */
+async function impersWithMultiLog(extra: Record<string, unknown>) {
+  const lines: string[] = [];
+  const origLog = console.log;
+  const prevFlag = process.env.IMPERS_DEBUG_TESTS;
+  console.log = (...args: unknown[]) => {
+    const line = args.map(String).join(' ');
+    if (line.startsWith('[curl-multi]')) {
+      if (lines.length < 60) lines.push(line);
+      return;
+    }
+    origLog(...args);
+  };
+  process.env.IMPERS_DEBUG_TESTS = '1';
+  try {
+    const r = await timed(() => impersGet(extra));
+    return { ...r, multi_log: lines };
+  } finally {
+    console.log = origLog;
+    if (prevFlag === undefined) delete process.env.IMPERS_DEBUG_TESTS;
+    else process.env.IMPERS_DEBUG_TESTS = prevFlag;
+  }
+}
+
 export async function GET() {
   const startedAt = new Date().toISOString();
   const library = await timed(() => resolveLibrary());
@@ -89,6 +152,12 @@ export async function GET() {
     timed(() => impersGet({ ...configured, httpVersion: '1.1' })),
     timed(() => impersGet({ ...configured, dnsServers: ['1.1.1.1', '8.8.8.8'] })),
   ]);
+
+  // Sequential: these block the event loop or patch console.log
+  const impersIpv4 = await timed(() => impersGet({ ...configured, curlOptions: { [CurlOpt.IPRESOLVE]: 1 } }));
+  const impersMultiLog = await impersWithMultiLog(configured);
+  const syncDefault = impersSync(false);
+  const syncIpv4 = syncDefault.ok ? null : impersSync(true);
 
   // Public egress IP of this server (to check whether Darwinbox/Cloudflare blocks it)
   const egress = await timed(async () => {
@@ -117,6 +186,10 @@ export async function GET() {
   } else {
     hints.push('impers reaches Darwinbox with the current config (HTTP ' + statusOf(impersConfigured) + ').');
   }
+  if (!passed(impersConfigured) && passed(impersIpv4)) hints.push('impers works when forced to IPv4: set IMPERS_IP_RESOLVE=v4');
+  if (!passed(impersConfigured) && syncDefault.ok) hints.push("Blocking curl_easy_perform works but impers Session does not: impers' socket polling loop is broken on this platform (see impers_multi_log); the app needs a blocking-request fallback.");
+  if (!syncDefault.ok && syncIpv4?.ok) hints.push('Blocking curl works only with IPv4.');
+  if (!syncDefault.ok && !syncIpv4?.ok && tcp4.ok) hints.push('Even blocking curl fails while Node connects: a problem inside libcurl-impersonate on this system (see sync timings: dns_s/tcp_s/tls_s/os_errno).');
   if (statusOf(nodeFetch) === 403) hints.push('Plain Node fetch gets 403 from Cloudflare: expected, this is why impers is used.');
 
   return NextResponse.json({
@@ -132,6 +205,10 @@ export async function GET() {
     impers_configured: impersConfigured,
     impers_http11: impersHttp11,
     impers_public_dns: impersPublicDns,
+    impers_ipv4: impersIpv4,
+    impers_multi_log: impersMultiLog,
+    curl_sync: syncDefault,
+    curl_sync_ipv4: syncIpv4,
     server_public_ip: egress,
     hints,
   });
