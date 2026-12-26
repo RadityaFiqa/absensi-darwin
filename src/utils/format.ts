@@ -1,22 +1,12 @@
-export const formatIndonesianDate = (date: Date): string => {
-  return new Intl.DateTimeFormat('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Asia/Makassar',
-  }).format(date);
-};
+import { DEFAULT_TIMEZONE, formatIndonesianDateInTimezone, formatTimeInTimezone } from '@/lib/timezone';
 
-export const formatTime = (date: Date): string => {
-  return new Intl.DateTimeFormat('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Makassar',
-  }).format(date);
-};
+/** "Sabtu, 26 Desember 2026" in the given timezone (defaults to the app default, not the device). */
+export const formatIndonesianDate = (date: Date, timezone: string = DEFAULT_TIMEZONE): string =>
+  formatIndonesianDateInTimezone(date, timezone);
+
+/** "HH:mm:ss" in the given timezone (defaults to the app default, not the device). */
+export const formatTime = (date: Date, timezone: string = DEFAULT_TIMEZONE): string =>
+  formatTimeInTimezone(date, timezone);
 
 export const formatTimeString = (timeStr: string | null | undefined): string => {
   if (!timeStr) return '--:--';

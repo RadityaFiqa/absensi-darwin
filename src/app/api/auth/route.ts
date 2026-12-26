@@ -52,6 +52,25 @@ async function decodeQrCode(base64Data: string): Promise<string> {
 }
 
 const DARWINBOX_BASE = 'https://insantangguh-bulog.darwinbox.com';
+/** Per-request timeout for each SSO hop (seconds). */
+const SSO_STEP_TIMEOUT_S = 15;
+
+/** Log how long each step of the login flow takes, to find slow hops. */
+function createStepTimer(flow: string) {
+  const start = Date.now();
+  return async function timed<T>(step: string, fn: () => Promise<T>): Promise<T> {
+    const t0 = Date.now();
+    try {
+      const result = await fn();
+      const status = (result as any)?.status;
+      console.log(`[${flow}] ${step}: ${Date.now() - t0}ms${typeof status === 'number' ? ` (HTTP ${status})` : ''} | total ${Date.now() - start}ms`);
+      return result;
+    } catch (err) {
+      console.error(`[${flow}] ${step}: FAILED after ${Date.now() - t0}ms | total ${Date.now() - start}ms:`, (err as Error)?.message);
+      throw err;
+    }
+  };
+}
 const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 /** Throw (like axios' validateStatus 200-399 did) on 4xx/5xx responses. */
@@ -74,12 +93,13 @@ async function performSsoLoginAndGetToken(username: string, password: string): P
   // One impersonated browser session for the whole SSO flow: it keeps the
   // cookie jar across darwinbox and the ADFS/SAML domain. Redirects are
   // followed manually (as before) so intermediate Location headers can be read.
-  const client = createSession(30);
+  const client = createSession(SSO_STEP_TIMEOUT_S);
+  const timed = createStepTimer('SSO FLOW');
   const get = async (url: string, headers: Record<string, string> = {}, step = 'GET') =>
-    assertOk(await client.get(url, { headers, allowRedirects: false }), step);
+    assertOk(await timed(step, () => client.get(url, { headers, allowRedirects: false })), step);
   const postForm = async (url: string, body: URLSearchParams | Record<string, string>, headers: Record<string, string> = {}, step = 'POST') =>
     assertOk(
-      await client.post(url, { content: new URLSearchParams(body).toString(), headers: { ...FORM_HEADERS, ...headers }, allowRedirects: false }),
+      await timed(step, () => client.post(url, { content: new URLSearchParams(body).toString(), headers: { ...FORM_HEADERS, ...headers }, allowRedirects: false })),
       step
     );
 
@@ -191,10 +211,9 @@ async function performSsoLoginAndGetToken(username: string, password: string): P
     }
 
     console.log('[SSO FLOW] Decoding QR Code...');
-    const decodedValue = await decodeQrCode(base64Data);
-    console.log('[SSO FLOW] Decoded QR Code value:', decodedValue);
+    const decodedValue = await timed('Decode QR', () => decodeQrCode(base64Data));
 
-    const authData = await postJson(`${DARWINBOX_BASE}/Mobileapi/auth`, { qrcode: decodedValue }, 30000);
+    const authData = await timed('Mobileapi/auth', () => postJson(`${DARWINBOX_BASE}/Mobileapi/auth`, { qrcode: decodedValue }, SSO_STEP_TIMEOUT_S * 1000));
     let token = authData.token;
     if (!token && authData.message) {
       if (typeof authData.message === 'string') {
@@ -229,7 +248,8 @@ export async function POST(request: Request) {
 
     // Flow 1: SSO credentials provided
     if (username && password) {
-      const loginResult = await performSsoLoginAndGetToken(username, password);
+      const timed = createStepTimer('AUTH SSO');
+      const loginResult = await timed('Darwinbox SSO login', () => performSsoLoginAndGetToken(username, password));
 
       if (loginResult.error || !loginResult.token || !loginResult.userDetails) {
         return NextResponse.json({ status: 0, error: loginResult.error || 'Gagal login via SSO' }, { status: 400 });
@@ -238,7 +258,7 @@ export async function POST(request: Request) {
       const { token, userDetails } = loginResult;
 
       // Upsert the user profile in the database and save credentials + session + udid
-      const dbRes = await query(
+      const dbRes = await timed('DB upsert user', () => query(
         `INSERT INTO users (employee_no, name, email, department, designation, username, password, token, udid, is_active, role)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, 'EMPLOYEE')
          ON CONFLICT (employee_no) 
@@ -264,12 +284,12 @@ export async function POST(request: Request) {
           token,
           udid
         ]
-      );
+      ));
 
       const localUser = dbRes.rows[0];
 
       // Record successful LOGIN activity
-      await logActivity(localUser.employee_no, 'LOGIN', 'Logged in via SSO Credentials', ip, userAgent);
+      await timed('DB log activity', () => logActivity(localUser.employee_no, 'LOGIN', 'Logged in via SSO Credentials', ip, userAgent));
 
       return NextResponse.json({
         status: 1,

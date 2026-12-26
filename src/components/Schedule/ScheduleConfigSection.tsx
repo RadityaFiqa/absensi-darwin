@@ -8,6 +8,7 @@ import {
 import Card from '@/components/UI/Card';
 import Button from '@/components/UI/Button';
 import axiosInstance from '@/lib/axios';
+import { INDONESIA_TIMEZONES, addMinutesToTimeString, getTimezoneAbbr } from '@/lib/timezone';
 
 const DAYS = [
   { id: 1, label: 'Sen' },
@@ -19,11 +20,7 @@ const DAYS = [
   { id: 0, label: 'Min' },
 ];
 
-const TIMEZONES = [
-  { id: 'Asia/Makassar', label: 'WITA - Asia/Makassar (GMT+8)' },
-  { id: 'Asia/Jakarta', label: 'WIB - Asia/Jakarta (GMT+7)' },
-  { id: 'Asia/Jayapura', label: 'WIT - Asia/Jayapura (GMT+9)' },
-];
+const TIMEZONES = INDONESIA_TIMEZONES;
 
 export interface ScheduleData {
   is_enabled: boolean;
@@ -98,15 +95,11 @@ export const ScheduleConfigSection: React.FC<ScheduleConfigSectionProps> = ({
     handleSave({ is_enabled: nextVal });
   };
 
-  // Helper to compute end window preview (e.g. 07:45 -> 07:55)
+  // Window preview in the selected timezone (e.g. 07:45 – 07:55 WITA).
+  // Pure HH:mm arithmetic, so the device's own timezone never shifts it.
   const computeWindowPreview = (startTime: string) => {
     if (!startTime) return '';
-    const [h, m] = startTime.split(':').map(Number);
-    const date = new Date();
-    date.setHours(h, m, 0, 0);
-    date.setMinutes(date.getMinutes() + (form.window_minutes || 10));
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${startTime} – ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    return `${startTime} – ${addMinutesToTimeString(startTime, form.window_minutes || 10)} ${getTimezoneAbbr(form.timezone)}`;
   };
 
   return (

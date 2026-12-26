@@ -11,12 +11,12 @@ import { useClock } from "@/hooks/useClock";
 import { useAttendance } from "@/hooks/useAttendance";
 import { useAuth } from "@/hooks/useAuth";
 import { formatTimeString } from "@/utils/format";
+import { DEFAULT_TIMEZONE, describeTimezone, getRuntimeTimezone } from "@/lib/timezone";
 import axiosInstance from "@/lib/axios";
 
 import PhotoGalleryCard from "@/components/PhotoGallery/PhotoGalleryCard";
 import ScheduleConfigSection, { ScheduleData } from "@/components/Schedule/ScheduleConfigSection";
 import ScheduledJobsCard, { AttendanceJob } from "@/components/Schedule/ScheduledJobsCard";
-import MockModeBanner from "@/components/Schedule/MockModeBanner";
 
 interface DashboardViewProps {
   onAction: (stage: "check_in" | "check_out", checkinId?: string) => void;
@@ -25,7 +25,6 @@ interface DashboardViewProps {
 type SubTabType = 'schedule' | 'gallery' | 'debug';
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
-  const { time, date } = useClock();
   const { attendance, isLoading, error, isValidating, forceRevalidate } = useAttendance();
   const { logout, user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
@@ -39,15 +38,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
     checkout_enabled: true,
     checkout_start_time: '17:00',
     working_days: [1, 2, 3, 4, 5],
-    timezone: 'Asia/Makassar',
+    timezone: DEFAULT_TIMEZONE,
     window_minutes: 10,
     preferred_location_id: null,
   });
 
+  // Clock follows the attendance schedule timezone, not the device's
+  const clock = useClock(scheduleData.timezone);
+  const { time, date } = clock;
+
   const [todayJobs, setTodayJobs] = useState<AttendanceJob[]>([]);
   const [activePhotosCount, setActivePhotosCount] = useState<number>(0);
-  const [isMockMode, setIsMockMode] = useState<boolean>(true);
-  const [mockScenario, setMockScenario] = useState<string>('success');
   const [isScheduleLoading, setIsScheduleLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -63,8 +64,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
         setScheduleData(res.data.schedule);
         setTodayJobs(res.data.today_jobs || []);
         setActivePhotosCount(res.data.stats?.enabled_photos || 0);
-        setIsMockMode(Boolean(res.data.is_mock_mode));
-        setMockScenario(res.data.mock_scenario || 'success');
       }
     } catch (err: unknown) {
       console.error('Failed to load schedule data:', err);
@@ -111,8 +110,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
           setScheduleData(schedRes.data.schedule);
           setTodayJobs(schedRes.data.today_jobs || []);
           setActivePhotosCount(schedRes.data.stats?.enabled_photos || 0);
-          setIsMockMode(Boolean(schedRes.data.is_mock_mode));
-          setMockScenario(schedRes.data.mock_scenario || 'success');
         }
         if (locRes.data && locRes.data.success) {
           setLocations(locRes.data.locations || []);
@@ -192,21 +189,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
           </div>
         </div>
 
-        {/* Mock Mode Banner if active */}
-        {isMockMode && (
-          <div className="mt-4">
-            <MockModeBanner
-              isMockMode={isMockMode}
-              activeScenario={mockScenario}
-              onScenarioChanged={(newScen) => {
-                setMockScenario(newScen);
-                loadScheduleData();
-                forceRevalidate();
-              }}
-            />
-          </div>
-        )}
-
         {toastMessage && (
           <div className="mt-4 p-3.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-xs font-bold leading-normal shadow-md animate-in fade-in slide-in-from-top-2 duration-300">
             {toastMessage}
@@ -224,7 +206,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
           <div className="flex items-center gap-1.5 text-zinc-400 dark:text-zinc-500 mb-1">
             <Clock className="w-3.5 h-3.5" />
             <span className="text-[10px] font-bold uppercase tracking-wider">
-              Waktu Lokal ({scheduleData.timezone.replace('Asia/', '')})
+              Waktu Presensi · {clock.abbr} ({scheduleData.timezone})
             </span>
           </div>
           <span className="text-3xl font-extrabold text-zinc-950 dark:text-zinc-50 tabular-nums tracking-tight">
@@ -234,6 +216,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
             <Calendar className="w-3.5 h-3.5" />
             <span>{date}</span>
           </div>
+          {clock.deviceDiffersFromSchedule && (
+            <div className="mt-3 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[10px] font-bold text-amber-700 dark:text-amber-300 text-center">
+              Perangkat ini memakai {clock.deviceAbbr} ({clock.deviceTimezone}): {clock.deviceTime}.
+              Jadwal presensi tetap mengikuti {clock.abbr}.
+            </div>
+          )}
         </Card>
 
         {/* Attendance Summary */}
@@ -371,15 +359,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onAction }) => {
 
               {debugData ? (
                 <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-150 dark:border-zinc-850 font-mono text-[10px] space-y-1.5 overflow-x-auto text-zinc-600 dark:text-zinc-300">
-                  <div><strong>Server Raw:</strong> {debugData.server_raw_time}</div>
-                  <div><strong>Server Local:</strong> {debugData.server_local_time}</div>
-                  <div><strong>Makassar Time:</strong> {debugData.user_local_time_formatted}</div>
-                  <div><strong>Parsed Hours:</strong> {debugData.parsed_makassar_time?.hour}:{debugData.parsed_makassar_time?.minute} ({debugData.parsed_makassar_time?.total_minutes_of_day} mins)</div>
-                  <div className="border-t border-zinc-200 dark:border-zinc-800 pt-2 mt-2">
-                    <div><strong>Mock Mode:</strong> {isMockMode ? 'Aktif (Outbound Guarded)' : 'Nonaktif'}</div>
-                    <div><strong>Active Mock Scenario:</strong> {mockScenario}</div>
-                    <div><strong>Active Photos in Gallery:</strong> {activePhotosCount}</div>
-                  </div>
+                  {(() => {
+                    // Device view is computed here, in the browser
+                    const device = describeTimezone(getRuntimeTimezone());
+                    const sched = debugData.schedule;
+                    const row = (label: string, t?: { time: string; abbr: string; timezone: string; gmt_offset: string; date: string }) =>
+                      t ? (
+                        <div><strong>{label}:</strong> {t.date} {t.time} {t.abbr} <span className="text-zinc-400">({t.timezone}, {t.gmt_offset})</span></div>
+                      ) : null;
+                    return (
+                      <>
+                        <div><strong>UTC:</strong> {debugData.utc_now}</div>
+                        {row('Jadwal Presensi', sched)}
+                        {row('Server', debugData.server)}
+                        {row('Perangkat Ini', device)}
+                        <div><strong>Database:</strong> session TZ {debugData.database?.session_timezone}, CURRENT_DATE {debugData.database?.current_date}, selisih jam {debugData.database?.clock_skew_ms} ms</div>
+                        {sched && (
+                          <div className="border-t border-zinc-200 dark:border-zinc-800 pt-2 mt-2 space-y-1">
+                            <div><strong>Jadwal Aktif:</strong> {sched.is_enabled ? 'Ya' : 'Tidak'} · Hari kerja hari ini: {sched.is_working_day ? 'Ya' : 'Tidak'} (hari {sched.weekday}, daftar {sched.working_days?.join(',')})</div>
+                            <div><strong>Menit sejak 00:00 {sched.abbr}:</strong> {sched.minutes_of_day}</div>
+                            <div><strong>Jendela Clock In:</strong> {sched.checkin_window?.enabled ? sched.checkin_window?.local : 'Nonaktif'} <span className="text-zinc-400">({sched.checkin_window?.start_utc})</span></div>
+                            <div><strong>Jendela Clock Out:</strong> {sched.checkout_window?.enabled ? sched.checkout_window?.local : 'Nonaktif'} <span className="text-zinc-400">({sched.checkout_window?.start_utc})</span></div>
+                          </div>
+                        )}
+                        <div className="border-t border-zinc-200 dark:border-zinc-800 pt-2 mt-2">
+                          <div><strong>Active Photos in Gallery:</strong> {activePhotosCount}</div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="py-6 text-center text-zinc-400">Memuat data debug...</div>

@@ -1,6 +1,15 @@
 import { query } from './db';
 import { logActivity } from './logger';
 import { darwinboxClient } from './darwinbox/client';
+import { hasCheckedInToday, hasCheckedOutToday } from './darwinbox/types';
+import {
+  getDateStringInTimezone,
+  getDayOfWeekInTimezone,
+  parseDateTimeInTimezone,
+  resolveTimezone,
+  getTimezoneAbbr,
+  formatTimeInTimezone,
+} from './timezone';
 
 export interface PlanJobResult {
   jobId?: number;
@@ -13,74 +22,9 @@ export interface PlanJobResult {
   reason?: string;
 }
 
-/**
- * Helper to get current date string in a specific timezone, formatted as YYYY-MM-DD
- */
-export function getDateStringInTimezone(date: Date, timezone: string = 'Asia/Makassar'): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-
-  const year = parts.find((p) => p.type === 'year')?.value;
-  const month = parts.find((p) => p.type === 'month')?.value;
-  const day = parts.find((p) => p.type === 'day')?.value;
-
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Helper to get day of week (0 = Sunday, 1 = Monday, ..., 6 = Saturday) in timezone
- */
-export function getDayOfWeekInTimezone(date: Date, timezone: string = 'Asia/Makassar'): number {
-  const weekdayStr = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    weekday: 'short',
-  }).format(date);
-
-  const map: Record<string, number> = {
-    Sun: 0,
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-  };
-  return map[weekdayStr] ?? date.getDay();
-}
-
-/**
- * Helper to parse a time string "HH:mm" on a given date into a Date object in the target timezone
- */
-export function parseDateTimeInTimezone(
-  dateStr: string,
-  timeStr: string,
-  timezone: string = 'Asia/Makassar'
-): Date {
-  const [hour, minute] = timeStr.split(':').map((s) => parseInt(s, 10));
-
-  // Base ISO string in local representation: YYYY-MM-DDTHH:mm:00
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const localIso = `${dateStr}T${pad(hour)}:${pad(minute)}:00`;
-
-  // Estimate UTC offset for the given timezone
-  const now = new Date();
-  const utcDate = new Date(now.toLocaleString('en-US', { timeZone: 'UTC' }));
-  const tzDate = new Date(now.toLocaleString('en-US', { timeZone: timezone }));
-  const offsetDiffMinutes = Math.round((tzDate.getTime() - utcDate.getTime()) / 60000);
-
-  // Offset format: +08:00
-  const sign = offsetDiffMinutes >= 0 ? '+' : '-';
-  const absOffset = Math.abs(offsetDiffMinutes);
-  const offH = pad(Math.floor(absOffset / 60));
-  const offM = pad(absOffset % 60);
-  const tzOffsetString = `${sign}${offH}:${offM}`;
-
-  return new Date(`${localIso}${tzOffsetString}`);
-}
+// Timezone helpers live in ./timezone (shared with the browser); re-exported
+// here because API routes import them from the worker.
+export { getDateStringInTimezone, getDayOfWeekInTimezone, parseDateTimeInTimezone } from './timezone';
 
 /**
  * Plan / Generate attendance jobs for a specific user for a given date
@@ -91,6 +35,23 @@ export function parseDateTimeInTimezone(
  * - Random enabled photo selection
  * - Safe persistence (UNIQUE constraint across restarts)
  */
+/** Job statuses that have not touched Darwinbox yet and may be re-planned. */
+const UNSTARTED_STATUSES = ['PENDING', 'SKIPPED', 'MISSED'];
+
+/**
+ * Delete today's jobs that have not started yet, so they can be re-planned from
+ * the current schedule. RUNNING / SUCCESS / FAILED jobs are never touched.
+ */
+async function deleteUnstartedJobs(userId: number, dateStr: string, attendanceType?: 'CHECK_IN' | 'CHECK_OUT') {
+  const res = await query(
+    `DELETE FROM attendance_jobs
+     WHERE user_id = $1 AND job_date = $2 AND status = ANY($3::text[])
+       ${attendanceType ? 'AND attendance_type = $4' : ''}`,
+    attendanceType ? [userId, dateStr, UNSTARTED_STATUSES, attendanceType] : [userId, dateStr, UNSTARTED_STATUSES]
+  );
+  return res.rowCount || 0;
+}
+
 export async function planDailyJobsForUser(
   userId: number,
   targetDate?: Date
@@ -111,14 +72,16 @@ export async function planDailyJobsForUser(
   }
 
   const schedule = schedRes.rows[0];
-  if (!schedule.is_enabled) {
-    return results;
-  }
-
-  const tz = schedule.timezone || 'Asia/Makassar';
+  const tz = resolveTimezone(schedule.timezone);
   const now = targetDate || new Date();
   const dateStr = getDateStringInTimezone(now, tz);
   const dayOfWeek = getDayOfWeekInTimezone(now, tz);
+
+  if (!schedule.is_enabled) {
+    // Schedule turned off: drop today's jobs that would otherwise still run
+    await deleteUnstartedJobs(userId, dateStr);
+    return results;
+  }
 
   // Check working days eligibility
   const workingDays = (schedule.working_days || '1,2,3,4,5')
@@ -127,11 +90,11 @@ export async function planDailyJobsForUser(
 
   if (!workingDays.includes(dayOfWeek)) {
     console.log(`[WORKER] User ${schedule.employee_no} is scheduled off today (day ${dayOfWeek} not in working days: ${schedule.working_days})`);
+    await deleteUnstartedJobs(userId, dateStr);
     return results;
   }
 
   const windowMinutes = schedule.window_minutes || 10;
-  const isMock = darwinboxClient.isMockMode;
 
   // Types to evaluate: CHECK_IN and CHECK_OUT
   const typesToPlan: Array<{
@@ -163,7 +126,14 @@ export async function planDailyJobsForUser(
   const enabledPhotos = photoRes.rows;
 
   for (const item of typesToPlan) {
-    if (!item.enabled) continue;
+    if (!item.enabled) {
+      await deleteUnstartedJobs(userId, dateStr, item.type);
+      continue;
+    }
+
+    // Window from the CURRENT schedule configuration
+    const windowStart = parseDateTimeInTimezone(dateStr, item.startTime, tz);
+    const windowEnd = new Date(windowStart.getTime() + windowMinutes * 60 * 1000);
 
     // Check if a job already exists for this user, date, and attendance type
     const existingJobRes = await query(
@@ -174,32 +144,50 @@ export async function planDailyJobsForUser(
     );
 
     if (existingJobRes.rowCount > 0) {
-      // Existing job found: DO NOT regenerate or overwrite scheduled time or photo!
       const job = existingJobRes.rows[0];
-      results.push({
-        jobId: job.id,
-        attendanceType: item.type,
-        scheduledTime: job.scheduled_time.toISOString(),
-        windowStart: job.window_start_time.toISOString(),
-        windowEnd: job.window_end_time.toISOString(),
-        photoId: job.photo_id,
-        status: job.status,
-        reason: 'Persisted job retained across restarts',
-      });
-      continue;
-    }
 
-    // Calculate window
-    const windowStart = parseDateTimeInTimezone(dateStr, item.startTime, tz);
-    const windowEnd = new Date(windowStart.getTime() + windowMinutes * 60 * 1000);
+      // A job that has not run yet is stale when the schedule (window) changed,
+      // when it was skipped for lack of photos and photos now exist, or when its
+      // photo has since been disabled. Re-plan it from the current config.
+      const isUnstarted = UNSTARTED_STATUSES.includes(job.status);
+      const windowChanged =
+        new Date(job.window_start_time).getTime() !== windowStart.getTime() ||
+        new Date(job.window_end_time).getTime() !== windowEnd.getTime();
+      // Only jobs skipped for lack of photos; "Already checked in/out" skips stay final
+      const photosNowAvailable =
+        job.status === 'SKIPPED' && String(job.last_error || '').includes('No enabled photos') && enabledPhotos.length > 0;
+      const photoDisabled =
+        job.status === 'PENDING' && job.photo_id != null && !enabledPhotos.some((p: { id: number }) => p.id === job.photo_id);
+      const needsReplan = isUnstarted && (windowChanged || photosNowAvailable || photoDisabled);
+
+      if (!needsReplan) {
+        // Up to date, or already executed: keep scheduled time and photo as-is
+        results.push({
+          jobId: job.id,
+          attendanceType: item.type,
+          scheduledTime: job.scheduled_time.toISOString(),
+          windowStart: job.window_start_time.toISOString(),
+          windowEnd: job.window_end_time.toISOString(),
+          photoId: job.photo_id,
+          status: job.status,
+          reason: 'Persisted job retained across restarts',
+        });
+        continue;
+      }
+
+      // Guarded by status so a job the executor just picked up is never removed
+      // (if it was, the INSERT below is a no-op thanks to ON CONFLICT).
+      await query(`DELETE FROM attendance_jobs WHERE id = $1 AND status = ANY($2::text[])`, [job.id, UNSTARTED_STATUSES]);
+      console.log(`[WORKER] Re-planning ${item.type} job #${job.id} for ${schedule.employee_no} from the updated schedule`);
+    }
 
     // If current time is ALREADY past the 10-minute window, mark as MISSED
     if (now.getTime() > windowEnd.getTime()) {
       const missedRes = await query(
         `INSERT INTO attendance_jobs (
           user_id, attendance_type, job_date, window_start_time, window_end_time, 
-          scheduled_time, status, last_error, is_mock
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'MISSED', $7, $8)
+          scheduled_time, status, last_error
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'MISSED', $7)
         ON CONFLICT (user_id, job_date, attendance_type) DO NOTHING
         RETURNING id`,
         [
@@ -210,7 +198,6 @@ export async function planDailyJobsForUser(
           windowEnd,
           windowStart,
           'Missed: Configured 10-minute execution window already ended before job creation',
-          isMock,
         ]
       );
 
@@ -231,8 +218,8 @@ export async function planDailyJobsForUser(
       const skipRes = await query(
         `INSERT INTO attendance_jobs (
           user_id, attendance_type, job_date, window_start_time, window_end_time, 
-          scheduled_time, status, last_error, is_mock
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'SKIPPED', $7, $8)
+          scheduled_time, status, last_error
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'SKIPPED', $7)
         ON CONFLICT (user_id, job_date, attendance_type) DO NOTHING
         RETURNING id`,
         [
@@ -243,7 +230,6 @@ export async function planDailyJobsForUser(
           windowEnd,
           windowStart,
           'Skipped: No enabled photos available in gallery',
-          isMock,
         ]
       );
 
@@ -271,8 +257,8 @@ export async function planDailyJobsForUser(
     const insertRes = await query(
       `INSERT INTO attendance_jobs (
         user_id, attendance_type, job_date, window_start_time, window_end_time, 
-        scheduled_time, photo_id, location_id, status, is_mock
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING', $9)
+        scheduled_time, photo_id, location_id, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING')
       ON CONFLICT (user_id, job_date, attendance_type) DO NOTHING
       RETURNING id, scheduled_time`,
       [
@@ -284,13 +270,12 @@ export async function planDailyJobsForUser(
         scheduledTime,
         selectedPhoto.id,
         schedule.preferred_location_id,
-        isMock,
       ]
     );
 
     if (insertRes.rowCount > 0) {
       console.log(
-        `[WORKER] Created job ${item.type} for ${schedule.employee_no} at ${scheduledTime.toISOString()} using photo ${selectedPhoto.id} (${selectedPhoto.photo_name})`
+        `[WORKER] Created job ${item.type} for ${schedule.employee_no} at ${formatTimeInTimezone(scheduledTime, tz)} ${getTimezoneAbbr(tz)} (${scheduledTime.toISOString()}) using photo ${selectedPhoto.id} (${selectedPhoto.photo_name})`
       );
       results.push({
         jobId: insertRes.rows[0].id,
@@ -437,8 +422,13 @@ export async function executeDueAttendanceJobs(): Promise<{ executed: number; mi
 
         if (dashRes.status === 1 && dashRes.message) {
           const todayData = dashRes.message;
-          const hasCheckedIn = todayData.check_in_time !== null || todayData.first_check_in_time !== null;
-          const hasCheckedOut = todayData.check_out_time !== null;
+          const hasCheckedIn = hasCheckedInToday(todayData);
+          const hasCheckedOut = hasCheckedOutToday(todayData);
+          console.log(
+            `[WORKER] Darwinbox status for ${job.employee_no}: last_action=${todayData.last_action}, button_stage=${todayData.button_stage}, ` +
+            `check_in_time=${JSON.stringify(todayData.check_in_time)}, first_check_in_time=${JSON.stringify(todayData.first_check_in_time)}, ` +
+            `check_out_time=${JSON.stringify(todayData.check_out_time)}`
+          );
 
           if (actionTypeVal === 1 && hasCheckedIn) {
             console.log(`[WORKER] Employee ${job.employee_no} already checked in. Skipping job.`);
@@ -532,7 +522,6 @@ export async function executeDueAttendanceJobs(): Promise<{ executed: number; mi
         // Handle submission result
         if (checkInRes && checkInRes.status === 1) {
           // Success!
-          const isMock = darwinboxClient.isMockMode;
           await query(
             `UPDATE attendance_jobs 
              SET status = 'SUCCESS', 
@@ -547,12 +536,11 @@ export async function executeDueAttendanceJobs(): Promise<{ executed: number; mi
           console.log(`[WORKER] Successfully completed ${actionLabel} for job #${job.id}!`);
 
           // Safe logging (no passwords, tokens, or photos)
-          const prefix = isMock ? '[MOCK] ' : '';
-          const logAction = actionTypeVal === 1 ? (isMock ? 'MOCK_CLOCK_IN_AUTO' : 'CLOCK_IN_AUTO') : (isMock ? 'MOCK_CLOCK_OUT_AUTO' : 'CLOCK_OUT_AUTO');
+          const logAction = actionTypeVal === 1 ? 'CLOCK_IN_AUTO' : 'CLOCK_OUT_AUTO';
           await logActivity(
             job.employee_no,
             logAction,
-            `${prefix}Scheduled Auto ${actionTypeVal === 1 ? 'Clock In' : 'Clock Out'} sukses di: ${targetLoc.name}`,
+            `Scheduled Auto ${actionTypeVal === 1 ? 'Clock In' : 'Clock Out'} sukses di: ${targetLoc.name}`,
             '127.0.0.1',
             'Scheduled Worker'
           );
@@ -590,12 +578,11 @@ export async function executeDueAttendanceJobs(): Promise<{ executed: number; mi
           );
 
           // Log failure
-          const isMock = darwinboxClient.isMockMode;
-          const failAction = actionTypeVal === 1 ? (isMock ? 'MOCK_CLOCK_IN_FAILED' : 'AUTO_CLOCK_IN_FAILED') : (isMock ? 'MOCK_CLOCK_OUT_FAILED' : 'AUTO_CLOCK_OUT_FAILED');
+          const failAction = actionTypeVal === 1 ? 'AUTO_CLOCK_IN_FAILED' : 'AUTO_CLOCK_OUT_FAILED';
           await logActivity(
             job.employee_no,
             failAction,
-            `${isMock ? '[MOCK] ' : ''}Auto ${actionLabel} gagal: ${errMsg}`,
+            `Auto ${actionLabel} gagal: ${errMsg}`,
             '127.0.0.1',
             'Scheduled Worker'
           );

@@ -28,8 +28,11 @@ declare global {
 
 export function startAttendanceCron() {
   if (global.attendanceCronTask) {
-    console.log('[CRON] Background node-cron task is already running.');
-    return;
+    // Replace the task left by a previous module instance (dev hot reload),
+    // otherwise it keeps running stale worker/client code.
+    global.attendanceCronTask.stop();
+    global.attendanceCronTask = undefined;
+    console.log('[CRON] Replacing existing node-cron task with the current code.');
   }
 
   // Run immediately on server boot
@@ -42,5 +45,5 @@ export function startAttendanceCron() {
     timezone: 'Asia/Makassar',
   });
 
-  console.log('[CRON] High-precision 1-minute attendance worker scheduled for Asia/Makassar.');
+  console.log('[CRON] 1-minute attendance worker scheduled (each user is evaluated in their own schedule timezone).');
 }

@@ -100,6 +100,12 @@ export async function validateAndSyncUser(token: string, udid: string): Promise<
   }
 }
 
+/** Darwinbox session token from the `Authorization: Bearer <token>` header, or null. */
+export function getBearerToken(request: Request): string | null {
+  const authHeader = request.headers.get('authorization');
+  return authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+}
+
 /**
  * Standard utility to parse session and resolve current user context from incoming NextRequest headers
  */

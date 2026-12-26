@@ -128,13 +128,26 @@ export const PhotoGalleryCard: React.FC<PhotoGalleryCardProps> = ({ onPhotosUpda
     try {
       const res = await axiosInstance.post('/api/photos', {
         photos: validPhotosToUpload,
+      }, {
+        // Every photo is checked with Darwinbox face verification before saving
+        timeout: 30000 + validPhotosToUpload.length * 45000,
       });
 
       if (res.data && res.data.success) {
         await fetchPhotos();
         if (onPhotosUpdated) onPhotosUpdated();
+
+        // Some photos saved, some rejected by face verification
+        const rejected: Array<{ name: string; message: string }> = res.data.rejected || [];
+        if (rejected.length > 0) {
+          setError(
+            `${rejected.length} foto ditolak verifikasi wajah dan tidak disimpan: ` +
+            rejected.map((r) => `"${r.name}" (${r.message})`).join('; ')
+          );
+        }
       }
     } catch (uploadErr: any) {
+      // Includes 422: every photo was rejected by Darwinbox face verification
       console.error('Upload error:', uploadErr);
       setError(uploadErr.message || 'Gagal mengunggah foto ke server');
     } finally {
@@ -273,7 +286,7 @@ export const PhotoGalleryCard: React.FC<PhotoGalleryCardProps> = ({ onPhotosUpda
           leftIcon={<Upload className="w-4 h-4 text-blue-500" />}
           className="w-full py-3 rounded-2xl border-dashed border-2 border-zinc-200 dark:border-zinc-800 hover:border-blue-500 dark:hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 text-xs font-extrabold text-zinc-700 dark:text-zinc-200 transition-all cursor-pointer"
         >
-          {isUploading ? 'Mengunggah Foto...' : '+ Unggah Foto Baru (Bisa Multi-Select JPG/PNG)'}
+          {isUploading ? 'Memverifikasi Wajah & Mengunggah...' : '+ Unggah Foto Baru (Bisa Multi-Select JPG/PNG)'}
         </Button>
         <span className="text-[10px] text-zinc-400 dark:text-zinc-500 text-center">
           Format didukung: JPG, PNG • Ukuran maks: 5MB per foto • Otomatis dipotong simetris

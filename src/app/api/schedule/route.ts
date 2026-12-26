@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth-server';
 import { planDailyJobsForUser, getDateStringInTimezone } from '@/lib/attendance-worker';
-import { darwinboxClient } from '@/lib/darwinbox/client';
+import { isValidTimezone, resolveTimezone } from '@/lib/timezone';
 
 // GET /api/schedule - Retrieve user's schedule configuration and today's jobs
 export async function GET(request: Request) {
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     }
 
     // 4. Fetch today's jobs
-    const tz = schedule.timezone || 'Asia/Makassar';
+    const tz = resolveTimezone(schedule.timezone);
     const todayStr = getDateStringInTimezone(new Date(), tz);
 
     const jobsRes = await query(
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
         checkout_enabled: schedule.checkout_enabled,
         checkout_start_time: schedule.checkout_start_time || '17:00',
         working_days: (schedule.working_days || '1,2,3,4,5').split(',').map(Number),
-        timezone: schedule.timezone || 'Asia/Makassar',
+        timezone: tz,
         window_minutes: schedule.window_minutes || 10,
         preferred_location_id: schedule.preferred_location_id,
       },
@@ -85,8 +85,6 @@ export async function GET(request: Request) {
         enabled_photos: enabledPhotos,
       },
       today_jobs: jobsRes.rows,
-      is_mock_mode: darwinboxClient.isMockMode,
-      mock_scenario: darwinboxClient.mockScenario,
     });
   } catch (error: any) {
     console.error('GET /api/schedule Error:', error.message);
@@ -144,6 +142,9 @@ export async function POST(request: Request) {
       params.push(daysStr);
     }
     if (timezone !== undefined) {
+      if (!isValidTimezone(timezone)) {
+        return NextResponse.json({ success: false, message: `Zona waktu tidak valid: ${timezone}` }, { status: 400 });
+      }
       fields.push(`timezone = $${paramIndex++}`);
       params.push(timezone);
     }
@@ -207,16 +208,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // If enabled, plan jobs for today
-    if (is_enabled) {
-      await planDailyJobsForUser(caller.id);
-    }
+    // Re-plan today's jobs from the new config (also clears not-yet-run jobs
+    // when the schedule or check-in/check-out is turned off)
+    await planDailyJobsForUser(caller.id);
 
     // Fetch updated schedule & jobs
     const updatedRes = await query('SELECT * FROM attendance_schedules WHERE user_id = $1', [caller.id]);
     const updatedSchedule = updatedRes.rows[0];
 
-    const tz = updatedSchedule.timezone || 'Asia/Makassar';
+    const tz = resolveTimezone(updatedSchedule.timezone);
     const todayStr = getDateStringInTimezone(new Date(), tz);
 
     const jobsRes = await query(
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
         checkout_enabled: updatedSchedule.checkout_enabled,
         checkout_start_time: updatedSchedule.checkout_start_time,
         working_days: (updatedSchedule.working_days || '1,2,3,4,5').split(',').map(Number),
-        timezone: updatedSchedule.timezone,
+        timezone: tz,
         window_minutes: updatedSchedule.window_minutes,
         preferred_location_id: updatedSchedule.preferred_location_id,
       },

@@ -29,8 +29,7 @@ export async function POST(request: Request) {
 
     // Log the checkin/checkout success
     if (data && data.status === 1) {
-      const isMock = darwinboxClient.isMockMode;
-      const action = in_out === 2 ? (isMock ? 'MOCK_CLOCK_OUT' : 'CLOCK_OUT') : (isMock ? 'MOCK_CLOCK_IN' : 'CLOCK_IN');
+      const action = in_out === 2 ? 'CLOCK_OUT' : 'CLOCK_IN';
       let locText = '';
       try {
         locText = Buffer.from(location, 'base64').toString('utf-8');
@@ -38,11 +37,10 @@ export async function POST(request: Request) {
         locText = location;
       }
       const { ip, userAgent } = getClientDetails(request);
-      const prefix = isMock ? '[MOCK] ' : '';
       await logActivity(
         localUser.employee_no,
         action,
-        `${prefix}${in_out === 2 ? 'Clock Out' : 'Clock In'} sukses di: ${locText} (${latlng})`,
+        `${in_out === 2 ? 'Clock Out' : 'Clock In'} sukses di: ${locText} (${latlng})`,
         ip,
         userAgent
       );

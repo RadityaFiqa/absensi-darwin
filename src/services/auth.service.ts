@@ -8,7 +8,10 @@ export const authService = {
     return response.data;
   },
   loginWithSso: async (username: string, password: string): Promise<AuthResponse> => {
-    const response = await axiosInstance.post<AuthResponse>(API_ROUTES.PROXY_AUTH, { username, password });
+    const response = await axiosInstance.post<AuthResponse>(API_ROUTES.PROXY_AUTH, { username, password }, {
+      // The SSO flow goes through ~10 upstream hops; allow more than the default 30s
+      timeout: 60000,
+    });
     return response.data;
   },
 };

@@ -1,54 +1,68 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth-server';
+import {
+  addMinutesToTimeString,
+  describeTimezone,
+  getMinutesOfDayInTimezone,
+  getRuntimeTimezone,
+  parseDateTimeInTimezone,
+  resolveTimezone,
+} from '@/lib/timezone';
 
+/**
+ * GET /api/debug/time
+ * Shows the same instant as seen by the server process, the database session
+ * and the user's attendance schedule timezone (the one the worker uses).
+ * The device's own timezone is added by the browser.
+ */
 export async function GET(request: Request) {
   try {
     const caller = await getSessionUser(request);
-    
-    const serverDate = new Date();
-    
-    // Convert to Asia/Makassar time
-    const makassarTimeStr = serverDate.toLocaleString('en-US', { 
-      timeZone: 'Asia/Makassar', 
-      hour12: false 
-    });
-    
-    const timePart = makassarTimeStr.split(', ')[1] || '';
-    const [hourStr, minuteStr, secondStr] = timePart.split(':');
-    const currentHour = parseInt(hourStr || '0', 10);
-    const currentMinute = parseInt(minuteStr || '0', 10);
-    const currentSecond = parseInt(secondStr || '0', 10);
-    const currentMinutes = currentHour * 60 + currentMinute;
+    const now = new Date();
+    const serverTz = getRuntimeTimezone();
 
-    let userSettings = null;
-    let autoAttendanceEvaluation = {};
+    const dbRes = await query(
+      `SELECT now() AS db_now, current_setting('TimeZone') AS db_timezone, CURRENT_DATE::text AS db_current_date`
+    );
+    const db = dbRes.rows[0];
 
+    let schedule = null;
     if (caller) {
-      const dbRes = await query(
-        `SELECT cutoff_clockin, cutoff_checkout, auto_attendance, preferred_location_id 
-         FROM users WHERE id = $1`,
+      const schedRes = await query(
+        `SELECT is_enabled, timezone, working_days, window_minutes,
+                checkin_enabled, checkin_start_time, checkout_enabled, checkout_start_time
+         FROM attendance_schedules WHERE user_id = $1`,
         [caller.id]
       );
-      if (dbRes.rowCount > 0) {
-        userSettings = dbRes.rows[0];
-        
-        const cutoffIn = userSettings.cutoff_clockin || '07:30';
-        const cutoffOut = userSettings.cutoff_checkout || '17:00';
-        const [ciH, ciM] = cutoffIn.split(':').map(Number);
-        const [coH, coM] = cutoffOut.split(':').map(Number);
-        const ciMinutes = ciH * 60 + ciM;
-        const coMinutes = coH * 60 + coM;
+      if (schedRes.rowCount > 0) {
+        const s = schedRes.rows[0];
+        const tz = resolveTimezone(s.timezone);
+        const info = describeTimezone(tz, now);
+        const windowMinutes = s.window_minutes || 10;
+        const workingDays = String(s.working_days || '1,2,3,4,5')
+          .split(',')
+          .map((d: string) => parseInt(d.trim(), 10));
+        const window = (enabled: boolean, start: string) => {
+          const startAt = parseDateTimeInTimezone(info.date, start, tz);
+          return {
+            enabled: enabled !== false,
+            local: `${start} – ${addMinutesToTimeString(start, windowMinutes)} ${info.abbr}`,
+            start_utc: startAt.toISOString(),
+            end_utc: new Date(startAt.getTime() + windowMinutes * 60000).toISOString(),
+          };
+        };
 
-        autoAttendanceEvaluation = {
-          auto_attendance_enabled: userSettings.auto_attendance,
-          cutoff_clockin_time: cutoffIn,
-          cutoff_clockin_minutes: ciMinutes,
-          cutoff_checkout_time: cutoffOut,
-          cutoff_checkout_minutes: coMinutes,
-          current_time_minutes: currentMinutes,
-          is_past_clockin_cutoff: currentMinutes >= ciMinutes,
-          is_past_checkout_cutoff: currentMinutes >= coMinutes,
+        schedule = {
+          ...info,
+          stored_timezone: s.timezone,
+          minutes_of_day: getMinutesOfDayInTimezone(now, tz),
+          is_enabled: s.is_enabled,
+          working_days: workingDays,
+          is_working_day: workingDays.includes(info.weekday),
+          window_minutes: windowMinutes,
+          checkin_window: window(s.checkin_enabled, s.checkin_start_time || '07:45'),
+          checkout_window: window(s.checkout_enabled, s.checkout_start_time || '17:00'),
         };
       }
     }
@@ -56,21 +70,17 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       debug_info: {
-        server_raw_time: serverDate.toISOString(),
-        server_local_time: serverDate.toString(),
-        server_timezone_offset_minutes: serverDate.getTimezoneOffset(),
-        user_timezone: 'Asia/Makassar (GMT+8)',
-        user_local_time_formatted: makassarTimeStr,
-        parsed_makassar_time: {
-          hour: currentHour,
-          minute: currentMinute,
-          second: currentSecond,
-          total_minutes_of_day: currentMinutes
+        utc_now: now.toISOString(),
+        server: describeTimezone(serverTz, now),
+        database: {
+          session_timezone: db.db_timezone,
+          now_utc: new Date(db.db_now).toISOString(),
+          current_date: db.db_current_date,
+          clock_skew_ms: new Date(db.db_now).getTime() - now.getTime(),
         },
+        schedule,
         user_authenticated: !!caller,
-        user_settings: userSettings,
-        auto_attendance_evaluation: autoAttendanceEvaluation
-      }
+      },
     });
   } catch (error: any) {
     console.error('Debug Time API error:', error.message);

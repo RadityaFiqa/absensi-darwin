@@ -9,6 +9,7 @@ import {
 import Card from '@/components/UI/Card';
 import Button from '@/components/UI/Button';
 import axiosInstance from '@/lib/axios';
+import { DEFAULT_TIMEZONE, formatTimeInTimezone, getTimezoneAbbr } from '@/lib/timezone';
 
 export interface AttendanceJob {
   id: number;
@@ -25,7 +26,6 @@ export interface AttendanceJob {
   attempts: number;
   max_attempts: number;
   last_error?: string | null;
-  is_mock: boolean;
   executed_at?: string | null;
   result_details?: any;
 }
@@ -41,32 +41,25 @@ export const ScheduledJobsCard: React.FC<ScheduledJobsCardProps> = ({
   jobs,
   isLoading = false,
   onRefresh,
-  timezone = 'Asia/Makassar',
+  timezone = DEFAULT_TIMEZONE,
 }) => {
+  const tzAbbr = getTimezoneAbbr(timezone);
   const [isTriggering, setIsTriggering] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
+  // Times are shown in the schedule timezone (e.g. WITA), whatever the device uses
   const formatTimeOnly = (isoString?: string | null) => {
     if (!isoString) return '-';
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleTimeString('id-ID', {
-        timeZone: timezone,
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      });
-    } catch (e) {
-      return isoString;
-    }
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return isoString;
+    return `${formatTimeInTimezone(date, timezone)} ${tzAbbr}`;
   };
 
   const formatWindow = (startIso?: string, endIso?: string) => {
     if (!startIso || !endIso) return '-';
-    const s = formatTimeOnly(startIso);
-    const e = formatTimeOnly(endIso);
-    return `${s} – ${e}`;
+    const s = formatTimeInTimezone(new Date(startIso), timezone, false);
+    const e = formatTimeInTimezone(new Date(endIso), timezone, false);
+    return `${s} – ${e} ${tzAbbr}`;
   };
 
   const handleTriggerWorker = async () => {
@@ -155,11 +148,6 @@ export const ScheduledJobsCard: React.FC<ScheduledJobsCardProps> = ({
             <span className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
               {job.attendance_type === 'CHECK_IN' ? '☀️ Clock In' : '🌙 Clock Out'}
             </span>
-            {job.is_mock && (
-              <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                MOCK
-              </span>
-            )}
           </div>
           {renderStatusBadge(job.status)}
         </div>

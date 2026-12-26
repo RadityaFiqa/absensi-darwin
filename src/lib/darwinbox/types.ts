@@ -1,11 +1,3 @@
-export type MockScenario = 
-  | 'success'
-  | 'expired_session'
-  | 'invalid_photo'
-  | 'duplicate_attendance'
-  | 'timeout'
-  | 'server_failure';
-
 export interface DarwinboxDashboardData {
   id: string;
   date: string;
@@ -16,11 +8,22 @@ export interface DarwinboxDashboardData {
   first_check_in_time: string | null;
 }
 
+/**
+ * Darwinbox may send null, "" or omit these fields when there is no punch, so
+ * check truthiness (same as the dashboard UI), never `!== null`.
+ */
+export function hasCheckedInToday(d: DarwinboxDashboardData): boolean {
+  return Boolean(d.check_in_time || d.first_check_in_time);
+}
+
+export function hasCheckedOutToday(d: DarwinboxDashboardData): boolean {
+  return Boolean(d.check_out_time);
+}
+
 export interface DarwinboxDashboardResponse {
   status: number;
   message: DarwinboxDashboardData;
   error?: string;
-  is_mock?: boolean;
 }
 
 export interface DarwinboxVerifyFaceResponse {
@@ -29,7 +32,6 @@ export interface DarwinboxVerifyFaceResponse {
   verification_id?: string;
   message: string;
   error?: string;
-  is_mock?: boolean;
 }
 
 export interface DarwinboxCheckInPayload {
@@ -49,7 +51,6 @@ export interface DarwinboxCheckInResponse {
   message: string;
   error?: string;
   checkin_id?: string;
-  is_mock?: boolean;
 }
 
 export interface DarwinboxValidateResponse {
@@ -63,5 +64,4 @@ export interface DarwinboxValidateResponse {
     department: string;
     designation: string;
   };
-  is_mock?: boolean;
 }
