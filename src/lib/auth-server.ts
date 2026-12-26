@@ -1,5 +1,6 @@
 import { query } from './db';
 import { darwinboxClient } from './darwinbox/client';
+import { UpstreamHttpError } from './http';
 
 export interface DarwinboxUser {
   employee_no: string;
@@ -36,21 +37,74 @@ export class AuthForbiddenError extends Error {
   }
 }
 
+/** Darwinbox rejected the token: the session is really over (HTTP 401). */
+export class AuthInvalidError extends Error {
+  statusCode = 401;
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthInvalidError';
+  }
+}
+
+/**
+ * Darwinbox could not be reached or answered with an error that says nothing
+ * about the token (timeout, Cloudflare block, 5xx). Reported as 503 so the
+ * client keeps the session instead of logging out.
+ */
+export class AuthUnavailableError extends Error {
+  statusCode = 503;
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = 'AuthUnavailableError';
+  }
+}
+
+// Every API call re-validates the token with Darwinbox. A short cache of
+// successful checks avoids a burst of upstream calls per page load, which is
+// what gets requests blocked or timed out (and used to log users out).
+const SESSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const sessionCache = new Map<string, { user: LocalUser; expires: number }>();
+
 /**
  * Validates a token and UDID with Darwinbox, and checks local database registration.
  * Updates local database user details automatically on success.
  */
 export async function validateAndSyncUser(token: string, udid: string): Promise<LocalUser> {
   if (!token) {
-    throw new Error('Token is required');
+    throw new AuthInvalidError('Token is required');
+  }
+
+  const cacheKey = `${token}|${udid}`;
+  const cached = sessionCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) {
+    return cached.user;
   }
 
   try {
-    const data = await darwinboxClient.validateUser(token, udid);
+    let data;
+    try {
+      data = await darwinboxClient.validateUser(token, udid);
+    } catch (err) {
+      const status = err instanceof UpstreamHttpError ? err.response?.status : undefined;
+      // Logged so a rejected session can be told apart from a blocked request.
+      const body = err instanceof UpstreamHttpError ? err.response?.data : undefined;
+      console.error(
+        `[auth] Darwinbox validate failed: status=${status ?? 'none'} udid=${udid ? 'set' : 'empty'} body=${
+          typeof body === 'string' ? body.slice(0, 200) : JSON.stringify(body ?? null).slice(0, 200)
+        }`
+      );
+      if (status === 401) {
+        throw new AuthInvalidError('Sesi Darwinbox tidak valid atau sudah berakhir');
+      }
+      throw new AuthUnavailableError(
+        'Server Darwinbox sedang tidak dapat dihubungi. Silakan coba lagi.',
+        err
+      );
+    }
 
     if (!data || data.status !== 1 || !data.user_details) {
       const errMsg = data?.message || data?.error || 'Darwinbox authentication failed';
-      throw new Error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+      throw new AuthInvalidError(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
     }
 
     const details: DarwinboxUser = data.user_details;
@@ -82,7 +136,7 @@ export async function validateAndSyncUser(token: string, udid: string): Promise<
     const { default_image, ...userData } = localUser;
     const has_image = default_image !== null && default_image !== '';
 
-    return {
+    const result: LocalUser = {
       ...userData,
       has_image,
       name,
@@ -90,7 +144,14 @@ export async function validateAndSyncUser(token: string, udid: string): Promise<
       department,
       designation,
     };
+    sessionCache.set(cacheKey, { user: result, expires: Date.now() + SESSION_CACHE_TTL_MS });
+    if (sessionCache.size > 500) {
+      const now = Date.now();
+      for (const [k, v] of sessionCache) if (v.expires <= now) sessionCache.delete(k);
+    }
+    return result;
   } catch (error: any) {
+    sessionCache.delete(cacheKey);
     if (error instanceof AuthForbiddenError) {
       throw error;
     }
@@ -122,6 +183,11 @@ export async function getSessionUser(request: Request): Promise<LocalUser | null
     return await validateAndSyncUser(token, udid);
   } catch (err) {
     console.error('getSessionUser Error:', err);
-    return null;
+    // Only a rejected token or an unregistered user means "not signed in".
+    // Upstream outages are rethrown so the route answers 5xx, not 401.
+    if (err instanceof AuthInvalidError || err instanceof AuthForbiddenError) {
+      return null;
+    }
+    throw err;
   }
 }

@@ -50,8 +50,15 @@ axiosInstance.interceptors.response.use(
   (error) => {
     let message = 'Terjadi kesalahan sistem';
     if (error.response) {
-      // 401 Unauthorized or 403 Forbidden: Clear session and throw to login
-      if (error.response.status === 401 || error.response.status === 403) {
+      // Log out only when the session itself is over: 401 (token rejected or
+      // missing) or our own 403 for an unregistered/inactive user. Other 403s
+      // and 5xx come from Darwinbox/Cloudflare being unreachable and must not
+      // throw away a valid session.
+      const status = error.response.status;
+      const respData = error.response.data;
+      const respMsg = respData && typeof respData === 'object' ? String(respData.message || respData.error || '') : '';
+      const isUserForbidden = status === 403 && /tidak terdaftar|tidak aktif/i.test(respMsg);
+      if (status === 401 || isUserForbidden) {
         if (typeof window !== 'undefined') {
           useAuthStore.getState().logout();
           if (window.location.pathname !== '/login') {
