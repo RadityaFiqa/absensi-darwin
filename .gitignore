@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# libcurl-impersonate downloaded at build time (scripts/prefetch-libcurl.mjs)
+/.impers/

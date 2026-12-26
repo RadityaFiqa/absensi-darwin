@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { Session } from 'impers';
+import { Session, resolveLibrary } from 'impers';
 import { IMPERSONATE, getNetworkOptions } from '@/lib/http';
 
 /**
@@ -69,6 +69,7 @@ async function impersGet(extra: Record<string, unknown>) {
 
 export async function GET() {
   const startedAt = new Date().toISOString();
+  const library = await timed(() => resolveLibrary());
 
   const lookup = await timed(() => dns.lookup(HOST, { all: true }));
   const addrs = (lookup.result || []) as Array<{ address: string; family: number }>;
@@ -100,6 +101,10 @@ export async function GET() {
   const statusOf = (r: { result?: unknown }) => (r.result as any)?.status;
 
   const hints: string[] = [];
+  const lib = library.result as { path: string | null; isImpersonate: boolean } | undefined;
+  if (!lib?.isImpersonate) {
+    hints.push('impers is NOT using libcurl-impersonate (fell back to plain libcurl, no browser fingerprint): check the build log for scripts/prefetch-libcurl.mjs and IMPER_CACHE_DIR.');
+  }
   if (!lookup.ok) hints.push('DNS lookup failed in Node: the container has no working DNS.');
   if (v4 && !tcp4.ok) hints.push('TCP over IPv4 to port 443 fails: outbound HTTPS is blocked by the server firewall/provider, or the IP is blocked.');
   if (v6 && !tcp6.ok && tcp4.ok) hints.push('IPv6 is unreachable while IPv4 works (normal on many servers; curl falls back to IPv4).');
@@ -118,6 +123,7 @@ export async function GET() {
     started_at: startedAt,
     target: URL_LOGIN,
     impersonate: IMPERSONATE,
+    libcurl: { ...library, cache_dir: process.env.IMPER_CACHE_DIR || '(default user cache)' },
     configured_network_options: { ...configured, proxy: configured.proxy ? '(set)' : undefined },
     dns_lookup: lookup,
     tcp_ipv4: tcp4,

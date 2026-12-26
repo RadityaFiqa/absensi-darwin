@@ -1,0 +1,14 @@
+# Nixpacks build config (used by Dokploy).
+# "..." keeps the packages/commands Nixpacks detects by default.
+
+[variables]
+# impers keeps libcurl-impersonate here; the same path is used at build and run
+# time, so the library downloaded during the build ships inside the image.
+IMPER_CACHE_DIR = "/app/.impers"
+
+[phases.setup]
+# TLS root certificates for curl-impersonate
+aptPkgs = ["...", "ca-certificates"]
+
+[phases.build]
+cmds = ["node scripts/prefetch-libcurl.mjs", "pnpm run build"]
