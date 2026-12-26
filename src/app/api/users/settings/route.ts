@@ -86,6 +86,35 @@ export async function POST(request: Request) {
       params
     );
 
+    // Sync to attendance_schedules
+    await query(
+      `INSERT INTO attendance_schedules (user_id, is_enabled, checkin_start_time, checkout_start_time, preferred_location_id)
+       VALUES ($1, COALESCE($2, false), COALESCE($3, '07:45'), COALESCE($4, '17:00'), $5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         is_enabled = COALESCE(EXCLUDED.is_enabled, attendance_schedules.is_enabled),
+         checkin_start_time = COALESCE(EXCLUDED.checkin_start_time, attendance_schedules.checkin_start_time),
+         checkout_start_time = COALESCE(EXCLUDED.checkout_start_time, attendance_schedules.checkout_start_time),
+         preferred_location_id = COALESCE(EXCLUDED.preferred_location_id, attendance_schedules.preferred_location_id),
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        caller.id, 
+        auto_attendance !== undefined ? auto_attendance : null,
+        cutoff_clockin !== undefined ? cutoff_clockin : null,
+        cutoff_checkout !== undefined ? cutoff_checkout : null,
+        preferred_location_id !== undefined ? (preferred_location_id === 'null' || preferred_location_id === null ? null : parseInt(preferred_location_id, 10)) : null
+      ]
+    );
+
+    // If default_image was provided, also save to user_photos if not already present
+    if (default_image) {
+      await query(
+        `INSERT INTO user_photos (user_id, photo_name, photo_data, file_type, file_size, is_enabled)
+         VALUES ($1, 'Selfie Utama', $2, 'image/jpeg', LENGTH($2), true)
+         ON CONFLICT DO NOTHING`,
+        [caller.id, default_image]
+      );
+    }
+
     // Return the updated settings summary
     const checkRes = await query(
       `SELECT cutoff_clockin, cutoff_checkout, auto_attendance, preferred_location_id,

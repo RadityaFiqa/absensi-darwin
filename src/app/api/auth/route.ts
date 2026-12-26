@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
-import axios from 'axios';
+import type { Response as ImpersResponse } from 'impers';
+import { createSession, postJson, UpstreamHttpError } from '@/lib/http';
 import { query } from '@/lib/db';
 import { validateAndSyncUser } from '@/lib/auth-server';
 import { logActivity, getClientDetails } from '@/lib/logger';
-import { CookieJar } from 'tough-cookie';
-import { wrapper } from 'axios-cookiejar-support';
 
 // @ts-ignore
 import QrCodeReader from 'qrcode-reader';
@@ -52,88 +51,80 @@ async function decodeQrCode(base64Data: string): Promise<string> {
   });
 }
 
-async function performSsoLoginAndGetToken(username: string, password: string): Promise<{ token: string | null; userDetails: any | null; error: string | null }> {
-  const jar = new CookieJar();
-  const client = wrapper(axios.create({
-    jar,
-    withCredentials: true,
-    maxRedirects: 0,
-    validateStatus: (status) => status >= 200 && status < 400,
-  }));
+const DARWINBOX_BASE = 'https://insantangguh-bulog.darwinbox.com';
+const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
-  try {
-    const loginUrl = 'https://insantangguh-bulog.darwinbox.com/user/login';
-    const response = await client.get(loginUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-      }
+/** Throw (like axios' validateStatus 200-399 did) on 4xx/5xx responses. */
+function assertOk(res: ImpersResponse, step: string): ImpersResponse {
+  if (res.status < 200 || res.status >= 400) {
+    throw new UpstreamHttpError(`${step} failed with status code ${res.status}`, {
+      response: { status: res.status, data: res.text },
     });
+  }
+  return res;
+}
 
-    const adfsPostUrl = 'https://insantangguh-bulog.darwinbox.com/user/adfs/login';
-    const adfsResponse = await client.post(adfsPostUrl, 
-      new URLSearchParams({
-        'UserLogin[SSOpage]': 'a6971d9fd10ec9498386847',
-        'UserLogin[SSOtype]': 'saml'
-      }).toString(),
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Referer': loginUrl,
-        }
-      }
+/** Absolute URL of the response's Location header, or null. */
+function locationOf(res: ImpersResponse): string | null {
+  const loc = res.headers.get('location');
+  return loc ? new URL(loc, res.url || DARWINBOX_BASE).toString() : null;
+}
+
+async function performSsoLoginAndGetToken(username: string, password: string): Promise<{ token: string | null; userDetails: any | null; error: string | null }> {
+  // One impersonated browser session for the whole SSO flow: it keeps the
+  // cookie jar across darwinbox and the ADFS/SAML domain. Redirects are
+  // followed manually (as before) so intermediate Location headers can be read.
+  const client = createSession(30);
+  const get = async (url: string, headers: Record<string, string> = {}, step = 'GET') =>
+    assertOk(await client.get(url, { headers, allowRedirects: false }), step);
+  const postForm = async (url: string, body: URLSearchParams | Record<string, string>, headers: Record<string, string> = {}, step = 'POST') =>
+    assertOk(
+      await client.post(url, { content: new URLSearchParams(body).toString(), headers: { ...FORM_HEADERS, ...headers }, allowRedirects: false }),
+      step
     );
 
-    let redirectUrl = adfsResponse.headers.location;
+  try {
+    const loginUrl = `${DARWINBOX_BASE}/user/login`;
+    await get(loginUrl, {}, 'Login page');
+
+    const adfsPostUrl = `${DARWINBOX_BASE}/user/adfs/login`;
+    const adfsResponse = await postForm(adfsPostUrl, {
+      'UserLogin[SSOpage]': 'a6971d9fd10ec9498386847',
+      'UserLogin[SSOtype]': 'saml'
+    }, { 'Referer': loginUrl }, 'ADFS login');
+
+    let redirectUrl = locationOf(adfsResponse);
     if (!redirectUrl) {
       return { token: null, userDetails: null, error: 'Failed to follow SSO redirection URL' };
     }
 
-    let ssoResponse = await client.get(redirectUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-        'Referer': loginUrl,
-      }
-    });
+    let ssoResponse = await get(redirectUrl, { 'Referer': loginUrl }, 'SSO redirect');
 
-    while (ssoResponse.status === 302 || ssoResponse.status === 303 || ssoResponse.status === 307 || ssoResponse.status === 301) {
-      const nextRedir = ssoResponse.headers.location;
+    while ([301, 302, 303, 307].includes(ssoResponse.status)) {
+      const nextRedir = locationOf(ssoResponse);
       if (!nextRedir) break;
+      const referer = redirectUrl;
       redirectUrl = nextRedir;
-      ssoResponse = await client.get(redirectUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-          'Referer': redirectUrl,
-        }
-      });
+      ssoResponse = await get(redirectUrl, { 'Referer': referer }, 'SSO redirect');
     }
 
-    const ssoUrl = ssoResponse.config.url || redirectUrl;
-    let html = ssoResponse.data;
+    const ssoUrl = ssoResponse.url || redirectUrl;
+    const html = ssoResponse.text;
     const authStateMatch = html.match(/name="AuthState"\s+value="([^"]+)"/);
     if (!authStateMatch) {
       return { token: null, userDetails: null, error: 'Could not find AuthState value in SSO page. Check credentials or site status.' };
     }
     const authState = authStateMatch[1].replace(/&amp;/g, '&');
     const formActionMatch = html.match(/<form[^>]+action="([^"]+)"/);
-    const formActionUrl = formActionMatch ? formActionMatch[1].replace(/&amp;/g, '&') : ssoUrl;
+    const formActionUrl = formActionMatch ? new URL(formActionMatch[1].replace(/&amp;/g, '&'), ssoUrl).toString() : ssoUrl;
 
-    const ssoPostResponse = await client.post(formActionUrl,
-      new URLSearchParams({
-        'AuthState': authState,
-        'username': username,
-        'password': password
-      }).toString(),
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Referer': ssoUrl,
-        }
-      }
-    );
+    const ssoPostResponse = await postForm(formActionUrl, {
+      'AuthState': authState,
+      'username': username,
+      'password': password
+    }, { 'Referer': ssoUrl }, 'SSO credentials');
 
-    const ssoPostHtml = ssoPostResponse.data;
+    const ssoPostHtml = ssoPostResponse.text;
     if (ssoPostHtml.includes('Username atau password salah') || ssoPostHtml.includes('salah') || ssoPostHtml.includes('invalid') || ssoPostHtml.includes('Password salah')) {
       return { token: null, userDetails: null, error: 'Username atau password SSO Bulog salah.' };
     }
@@ -150,76 +141,41 @@ async function performSsoLoginAndGetToken(username: string, password: string): P
     if (!acsFormActionMatch) {
       return { token: null, userDetails: null, error: 'Could not find ACS action endpoint in SAML response form.' };
     }
-    const acsUrl = acsFormActionMatch[1].replace(/&amp;/g, '&');
+    const acsUrl = new URL(acsFormActionMatch[1].replace(/&amp;/g, '&'), ssoUrl).toString();
 
     const acsPayload: Record<string, string> = { SAMLResponse: samlResponse };
     if (relayState) {
       acsPayload.RelayState = relayState;
     }
 
-    const acsResponse = await client.post(acsUrl,
-      new URLSearchParams(acsPayload).toString(),
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Referer': ssoUrl,
-        }
-      }
-    );
+    const acsResponse = await postForm(acsUrl, acsPayload, { 'Referer': ssoUrl }, 'SAML ACS');
 
-    let nextUrl = acsResponse.headers.location;
+    const nextUrl = locationOf(acsResponse);
     if (nextUrl) {
-      if (nextUrl.startsWith('/')) {
-        nextUrl = 'https://insantangguh-bulog.darwinbox.com' + nextUrl;
-      }
-      let nextResponse = await client.get(nextUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-          'Referer': acsUrl,
-        }
-      });
+      const nextResponse = await get(nextUrl, { 'Referer': acsUrl }, 'Post-ACS redirect');
 
-      const redirectHtml = nextResponse.data;
+      const redirectHtml = nextResponse.text;
       const formMatch = redirectHtml.match(/<form[^>]+action="([^"]+)"/);
       if (formMatch) {
-        const postRedirAction = formMatch[1].replace(/&amp;/g, '&');
+        const postRedirAction = new URL(formMatch[1].replace(/&amp;/g, '&'), nextUrl).toString();
         const inputMatches = redirectHtml.matchAll(/<input\s+type="hidden"\s+name="([^"]+)"\s+value="([^"]*)"/g);
         const redirParams = new URLSearchParams();
         for (const inputMatch of inputMatches) {
           redirParams.append(inputMatch[1], inputMatch[2].replace(/&amp;/g, '&'));
         }
 
-        const finalRedirRes = await client.post(postRedirAction, redirParams.toString(), {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Referer': nextUrl,
-          }
-        });
+        const finalRedirRes = await postForm(postRedirAction, redirParams, { 'Referer': nextUrl }, 'Final redirect form');
 
-        if (finalRedirRes.headers.location) {
-          let target = finalRedirRes.headers.location;
-          if (target.startsWith('/')) {
-            target = 'https://insantangguh-bulog.darwinbox.com' + target;
-          }
-          await client.get(target, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-            }
-          });
+        const target = locationOf(finalRedirRes);
+        if (target) {
+          await get(target, {}, 'Final redirect');
         }
       }
     }
 
-    const qrResponse = await client.get('https://insantangguh-bulog.darwinbox.com/dashboard/mobileqrcode', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-      }
-    });
+    const qrResponse = await get(`${DARWINBOX_BASE}/dashboard/mobileqrcode`, {}, 'QR code page');
 
-    const qrHtml = qrResponse.data;
+    const qrHtml = qrResponse.text;
     console.log('[SSO FLOW] fetched QR Code Page, HTML length:', qrHtml ? qrHtml.length : 0);
     
     let base64Data = null;
@@ -238,18 +194,7 @@ async function performSsoLoginAndGetToken(username: string, password: string): P
     const decodedValue = await decodeQrCode(base64Data);
     console.log('[SSO FLOW] Decoded QR Code value:', decodedValue);
 
-    const authResponse = await axios.post('https://insantangguh-bulog.darwinbox.com/Mobileapi/auth', 
-      { qrcode: decodedValue },
-      {
-        headers: { 
-          'Content-Type': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-        },
-        timeout: 30000
-      }
-    );
-
-    const authData = authResponse.data;
+    const authData = await postJson(`${DARWINBOX_BASE}/Mobileapi/auth`, { qrcode: decodedValue }, 30000);
     let token = authData.token;
     if (!token && authData.message) {
       if (typeof authData.message === 'string') {
@@ -269,6 +214,8 @@ async function performSsoLoginAndGetToken(username: string, password: string): P
     console.error('performSsoLoginAndGetToken Error:', err);
     const errMsg = (err && typeof err === 'object') ? (err.message || JSON.stringify(err)) : String(err);
     return { token: null, userDetails: null, error: errMsg || 'Network error authenticating with SSO Bulog.' };
+  } finally {
+    await client.close();
   }
 }
 
@@ -337,16 +284,7 @@ export async function POST(request: Request) {
       const base = process.env.NEXT_PUBLIC_API_BASE || 'https://insantangguh-bulog.darwinbox.com';
       const targetUrl = `${base}/Mobileapi/auth`;
 
-      const response = await axios.post(
-        targetUrl,
-        { qrcode },
-        {
-          headers: { 'Content-Type': 'application/json' },
-          timeout: 30000,
-        }
-      );
-
-      const data = response.data;
+      const data = await postJson(targetUrl, { qrcode }, 30000);
       
       let token = data.token;
       if (!token && data.message) {

@@ -1,5 +1,5 @@
-import axios from 'axios';
 import { query } from './db';
+import { darwinboxClient } from './darwinbox/client';
 
 export interface DarwinboxUser {
   employee_no: string;
@@ -41,24 +41,13 @@ export class AuthForbiddenError extends Error {
  * Updates local database user details automatically on success.
  */
 export async function validateAndSyncUser(token: string, udid: string): Promise<LocalUser> {
-  const base = process.env.NEXT_PUBLIC_API_BASE || 'https://insantangguh-bulog.darwinbox.com';
-  const targetUrl = `${base}/Mobileapi/index`;
-
   if (!token) {
     throw new Error('Token is required');
   }
 
   try {
-    const response = await axios.post(
-      targetUrl,
-      { token, UDID: udid },
-      {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 30000,
-      }
-    );
+    const data = await darwinboxClient.validateUser(token, udid);
 
-    const data = response.data;
     if (!data || data.status !== 1 || !data.user_details) {
       const errMsg = data?.message || data?.error || 'Darwinbox authentication failed';
       throw new Error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));

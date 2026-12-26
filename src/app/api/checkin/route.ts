@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import axios from 'axios';
 import { validateAndSyncUser } from '@/lib/auth-server';
 import { logActivity, getClientDetails } from '@/lib/logger';
+import { darwinboxClient } from '@/lib/darwinbox/client';
 
 export async function POST(request: Request) {
   try {
@@ -15,23 +15,22 @@ export async function POST(request: Request) {
     // Validate user is active in database before performing checkin
     const localUser = await validateAndSyncUser(token, udid);
 
-    const base = process.env.NEXT_PUBLIC_API_BASE || 'https://insantangguh-bulog.darwinbox.com';
-    const targetUrl = `${base}/Mobileapi/CheckInPost`;
-
-    const response = await axios.post(
-      targetUrl,
-      { latlng, verification_id, in_out, location_type, location, message, udid, token, checkin_id },
-      {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 30000,
-      }
-    );
-
-    const data = response.data;
+    const data = await darwinboxClient.submitCheckIn({
+      latlng,
+      verification_id,
+      in_out,
+      location_type: location_type || '1',
+      location,
+      message: message || '',
+      udid,
+      token,
+      checkin_id,
+    });
 
     // Log the checkin/checkout success
     if (data && data.status === 1) {
-      const action = in_out === 2 ? 'CLOCK_OUT' : 'CLOCK_IN';
+      const isMock = darwinboxClient.isMockMode;
+      const action = in_out === 2 ? (isMock ? 'MOCK_CLOCK_OUT' : 'CLOCK_OUT') : (isMock ? 'MOCK_CLOCK_IN' : 'CLOCK_IN');
       let locText = '';
       try {
         locText = Buffer.from(location, 'base64').toString('utf-8');
@@ -39,10 +38,11 @@ export async function POST(request: Request) {
         locText = location;
       }
       const { ip, userAgent } = getClientDetails(request);
+      const prefix = isMock ? '[MOCK] ' : '';
       await logActivity(
         localUser.employee_no,
         action,
-        `${action === 'CLOCK_IN' ? 'Clock In' : 'Clock Out'} sukses di: ${locText} (${latlng})`,
+        `${prefix}${in_out === 2 ? 'Clock Out' : 'Clock In'} sukses di: ${locText} (${latlng})`,
         ip,
         userAgent
       );
